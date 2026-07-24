@@ -5,6 +5,8 @@ import { Pressable, Text, View, type PressableStateCallbackType } from "react-na
 import { useMutation } from "@tanstack/react-query";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ExternalLink from "lucide-react-native/icons/external-link";
+import type { WorkspaceLinkPayload } from "@getpaseo/protocol/messages";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { EditorTargetIcon } from "@/components/icons/editor-target-icon";
 import {
@@ -36,6 +38,7 @@ interface WorkspaceOpenInEditorButtonProps {
   serverId: string;
   cwd: string;
   projectId: string | null;
+  links?: WorkspaceLinkPayload[];
   activeFile?: WorkspaceFileLocation | null;
   hideLabels?: boolean;
 }
@@ -51,6 +54,8 @@ const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedEditorTargetIcon = withUnistyles(EditorTargetIcon);
 const ThemedChevronDown = withUnistyles(ChevronDown);
 const ThemedCheckIcon = withUnistyles(Check);
+const ThemedExternalLink = withUnistyles(ExternalLink);
+const EMPTY_WORKSPACE_LINKS: WorkspaceLinkPayload[] = [];
 
 const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
@@ -87,6 +92,7 @@ export function WorkspaceOpenInEditorButton({
   serverId,
   cwd,
   projectId,
+  links = EMPTY_WORKSPACE_LINKS,
   activeFile,
   hideLabels,
 }: WorkspaceOpenInEditorButtonProps) {
@@ -123,47 +129,51 @@ export function WorkspaceOpenInEditorButton({
     cwd: shouldQueryCheckout ? cwd : "",
   });
 
-  const targets = useMemo<OpenTarget[]>(
-    () =>
-      planWorkspaceOpenTargets({
-        workspaceDirectory: cwd,
-        activeFile,
-        resolvedActiveFile: resolvedFile,
-        desktopTargets: desktopOpenTargets,
-        canUseDesktopBridge: isDesktopOpenAvailable,
-        isLocalExecution: isLocalDaemon,
-        checkoutStatus,
-        forge: resolvedForge,
-      }).map((target) => {
-        if (target.source === "forge") {
-          const presentation = getForgePresentation(target.forge);
-          return {
-            id: target.id,
-            label: target.label,
-            icon: renderForgeOpenTargetIcon(presentation.icon),
-            onOpen: () => openExternalUrl(target.url),
-          };
-        }
+  const targets = useMemo<OpenTarget[]>(() => {
+    const workspaceTargets = planWorkspaceOpenTargets({
+      workspaceDirectory: cwd,
+      activeFile,
+      resolvedActiveFile: resolvedFile,
+      desktopTargets: desktopOpenTargets,
+      canUseDesktopBridge: isDesktopOpenAvailable,
+      isLocalExecution: isLocalDaemon,
+      checkoutStatus,
+      forge: resolvedForge,
+    }).map((target) => {
+      if (target.source === "forge") {
+        const presentation = getForgePresentation(target.forge);
         return {
           id: target.id,
           label: target.label,
-          icon: (
-            <ThemedEditorTargetIcon icon={target.icon} size={16} uniProps={mutedColorMapping} />
-          ),
-          onOpen: () => openDesktopTarget(target.openInput),
+          icon: renderForgeOpenTargetIcon(presentation.icon),
+          onOpen: () => openExternalUrl(target.url),
         };
-      }),
-    [
-      activeFile,
-      checkoutStatus,
-      cwd,
-      desktopOpenTargets,
-      resolvedForge,
-      isDesktopOpenAvailable,
-      isLocalDaemon,
-      resolvedFile,
-    ],
-  );
+      }
+      return {
+        id: target.id,
+        label: target.label,
+        icon: <ThemedEditorTargetIcon icon={target.icon} size={16} uniProps={mutedColorMapping} />,
+        onOpen: () => openDesktopTarget(target.openInput),
+      };
+    });
+    const linkTargets = links.map((link) => ({
+      id: `workspace-link:${link.name}`,
+      label: link.name,
+      icon: <ThemedExternalLink size={16} uniProps={mutedColorMapping} />,
+      onOpen: () => openExternalUrl(link.url),
+    }));
+    return [...linkTargets, ...workspaceTargets];
+  }, [
+    activeFile,
+    checkoutStatus,
+    cwd,
+    desktopOpenTargets,
+    resolvedForge,
+    isDesktopOpenAvailable,
+    isLocalDaemon,
+    resolvedFile,
+    links,
+  ]);
 
   const targetIds = useMemo(() => targets.map((target) => target.id), [targets]);
   const effectivePreferredEditorId = useMemo(

@@ -264,6 +264,7 @@ describe("ProjectSettingsScreen remove project", () => {
         archivingAt: null,
         diffStat: null,
         scripts: [],
+        links: [],
       };
       const runningAgent: Agent = {
         serverId: SERVER_ID,

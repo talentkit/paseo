@@ -452,6 +452,7 @@ describe("createRecentProjectWorkspacesSelector", () => {
           archivingAt: null,
           diffStat: null,
           scripts: [],
+          links: [],
         },
       ],
     ]);

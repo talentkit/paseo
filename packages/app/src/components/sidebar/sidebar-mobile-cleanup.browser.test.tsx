@@ -74,6 +74,7 @@ function makeWorkspaces(): WorkspaceDescriptor[] {
       archivingAt: null,
       diffStat: null,
       scripts: [],
+      links: [],
     },
     {
       createdAt: null,
@@ -91,6 +92,7 @@ function makeWorkspaces(): WorkspaceDescriptor[] {
       archivingAt: null,
       diffStat: null,
       scripts: [],
+      links: [],
     },
   ];
 }

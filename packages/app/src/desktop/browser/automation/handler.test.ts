@@ -778,6 +778,7 @@ describe("mountBrowserAutomationHandler", () => {
         archivingAt: null,
         diffStat: null,
         scripts: [],
+        links: [],
       },
     ]);
     store.initializeSession("remote-1", null);
@@ -799,6 +800,7 @@ describe("mountBrowserAutomationHandler", () => {
         archivingAt: null,
         diffStat: null,
         scripts: [],
+        links: [],
       },
     ]);
 

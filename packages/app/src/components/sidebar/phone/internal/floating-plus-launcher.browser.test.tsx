@@ -80,6 +80,7 @@ function makeWorkspaceDescriptor(input: {
     archivingAt: null,
     diffStat: null,
     scripts: [],
+    links: [],
   };
 }
 

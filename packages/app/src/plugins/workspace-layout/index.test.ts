@@ -123,6 +123,7 @@ function descriptor(id = WORKSPACE_ID): WorkspaceDescriptor {
     status: "done",
     diffStat: null,
     scripts: [],
+    links: [],
     statusEnteredAt: null,
     archivingAt: null,
   };

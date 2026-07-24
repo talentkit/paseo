@@ -132,6 +132,7 @@ function activeWorkspaceDescriptor(): WorkspaceDescriptor {
     status: "done",
     diffStat: null,
     scripts: [],
+    links: [],
     statusEnteredAt: new Date("2026-12-02T10:00:00.000Z"),
     archivingAt: null,
     background: false,

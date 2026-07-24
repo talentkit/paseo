@@ -275,6 +275,7 @@ describe("archiveSelectedWorkspaces", () => {
             archivingAt: null,
             diffStat: null,
             scripts: [],
+            links: [],
           },
         ],
       ]),

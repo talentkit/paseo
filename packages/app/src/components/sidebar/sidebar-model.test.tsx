@@ -39,6 +39,7 @@ function makeWorkspace(overrides: Partial<WorkspaceDescriptor> = {}): WorkspaceD
     archivingAt: null,
     diffStat: null,
     scripts: [],
+    links: [],
     createdAt: null,
     lastUserMessageAt: null,
     ...overrides,

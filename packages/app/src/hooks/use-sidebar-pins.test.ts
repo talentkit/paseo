@@ -134,6 +134,7 @@ function makeDescriptor(id: string, pinnedAt?: string): WorkspaceDescriptor {
     archivingAt: null,
     diffStat: null,
     scripts: [],
+    links: [],
     createdAt: null,
     lastUserMessageAt: null,
     pinnedAt,

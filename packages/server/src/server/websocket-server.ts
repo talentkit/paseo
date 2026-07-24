@@ -2082,6 +2082,13 @@ export class VoiceAssistantWebSocketServer {
         );
       },
       publishScriptStatusUpdate: (message) => this.publishScriptStatusUpdate(message),
+      onProjectConfigChanged: async (repoRoot) => {
+        await Promise.all(
+          this.listSessions().map((activeSession) =>
+            activeSession.refreshWorkspaceDescriptorsForExternalProjectRoot(repoRoot),
+          ),
+        );
+      },
       downloadTokenStore: this.downloadTokenStore,
       createNetworkTunnelTicket: (permissions) =>
         this.networkTunnel.createTicket({
@@ -2821,6 +2828,8 @@ export class VoiceAssistantWebSocketServer {
         uploadedImageAttachments: true,
         // COMPAT(daemonPasswordManagement): added in v0.19.x, remove gate after 2027-06-15.
         daemonPasswordManagement: true,
+        // COMPAT(workspaceLinks): added in v0.2.0, remove after 2027-01-24.
+        workspaceLinks: true,
       },
     };
   }

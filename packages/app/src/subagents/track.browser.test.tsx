@@ -72,6 +72,7 @@ function workspace(id: string, overrides: Partial<WorkspaceDescriptor> = {}): Wo
     archivingAt: null,
     diffStat: null,
     scripts: [],
+    links: [],
     ...overrides,
   };
 }

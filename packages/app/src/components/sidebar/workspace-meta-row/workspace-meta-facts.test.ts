@@ -20,6 +20,7 @@ function workspace(overrides: Partial<WorkspaceDescriptor> = {}): WorkspaceDescr
     archivingAt: null,
     diffStat: null,
     scripts: [],
+    links: [],
     ...overrides,
   };
 }

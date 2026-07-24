@@ -58,6 +58,7 @@ function makeWorkspace(input: {
     archivingAt: null,
     diffStat: null,
     scripts: [],
+    links: [],
   };
 }
 
