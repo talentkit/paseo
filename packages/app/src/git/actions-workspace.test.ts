@@ -19,6 +19,7 @@ function createWorkspace(id: string, workspaceDirectory: string): WorkspaceDescr
     statusEnteredAt: null,
     diffStat: null,
     scripts: [],
+    links: [],
     createdAt: null,
     lastUserMessageAt: null,
   };

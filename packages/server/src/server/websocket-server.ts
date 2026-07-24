@@ -1868,6 +1868,13 @@ export class VoiceAssistantWebSocketServer {
         );
       },
       publishScriptStatusUpdate: (message) => this.publishScriptStatusUpdate(message),
+      onProjectConfigChanged: async (repoRoot) => {
+        await Promise.all(
+          this.listSessions().map((activeSession) =>
+            activeSession.refreshWorkspaceDescriptorsForExternalProjectRoot(repoRoot),
+          ),
+        );
+      },
       downloadTokenStore: this.downloadTokenStore,
       createNetworkTunnelTicket: (permissions) =>
         this.networkTunnel.createTicket({
@@ -2545,6 +2552,8 @@ export class VoiceAssistantWebSocketServer {
         providerShownModels: true,
         // COMPAT(uploadedImageAttachments): added in v0.18.2, remove gate after 2027-06-01.
         uploadedImageAttachments: true,
+        // COMPAT(workspaceLinks): added in v0.2.0, remove after 2027-01-24.
+        workspaceLinks: true,
       },
     };
   }
