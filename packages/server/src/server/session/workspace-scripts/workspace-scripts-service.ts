@@ -30,8 +30,10 @@ import type { PaseoServicePortAllocation } from "@getpaseo/protocol/paseo-config
 import { commandRunHook } from "../../command-run-hook.js";
 import type { PluginLifecycle } from "../../plugins/lifecycle/index.js";
 import type { DaemonCaller } from "../../authorization/index.js";
+import { buildWorkspaceLinkPayloads } from "../../workspace-links.js";
 
 type WorkspaceScriptsPayload = WorkspaceDescriptorPayload["scripts"];
+type WorkspaceLinksPayload = WorkspaceDescriptorPayload["links"];
 
 /**
  * The configured scripts and services a workspace exposes: build the scripts
@@ -43,6 +45,10 @@ export interface WorkspaceScriptsService {
     workspace: PersistedWorkspaceRecord,
     project?: PersistedProjectRecord | null,
   ): Promise<WorkspaceScriptsPayload>;
+  buildLinks(
+    workspace: PersistedWorkspaceRecord,
+    project?: PersistedProjectRecord | null,
+  ): Promise<WorkspaceLinksPayload>;
   emitStatusUpdate(workspaceId: string, workspaceDirectory: string): Promise<void>;
   list(workspaceId: string): Promise<WorkspaceScriptPayload[]>;
   launch(input: LaunchWorkspaceScriptInput): Promise<WorkspaceScriptPayload>;
@@ -129,6 +135,20 @@ export function createWorkspaceScriptsService(deps: {
       resolveHealth: resolveScriptHealth
         ? (scriptName) => resolveScriptHealth(workspace.workspaceId, scriptName)
         : undefined,
+    });
+  }
+
+  async function buildLinks(
+    workspace: PersistedWorkspaceRecord,
+    project: PersistedProjectRecord | null = null,
+  ): Promise<WorkspaceLinksPayload> {
+    return buildWorkspaceLinkPayloads({
+      paseoConfig: await readPaseoConfigForProjection({
+        workspaceDirectory: project?.rootPath ?? workspace.cwd,
+        logger,
+        projectConfigStore,
+      }),
+      workspacePath: workspace.worktreeRoot ?? workspace.cwd,
     });
   }
 
@@ -325,6 +345,7 @@ export function createWorkspaceScriptsService(deps: {
 
   return {
     buildSnapshot,
+    buildLinks,
     emitStatusUpdate,
     list,
     launch,

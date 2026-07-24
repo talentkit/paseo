@@ -92,11 +92,19 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
         ? {
             cwd: workspaceDirectory,
             projectId: descriptor?.projectId ?? null,
+            links: descriptor?.links,
             activeFile,
             scripts,
           }
         : null,
-    [activeFile, collapseAccessories, descriptor?.projectId, scripts, workspaceDirectory],
+    [
+      activeFile,
+      collapseAccessories,
+      descriptor?.links,
+      descriptor?.projectId,
+      scripts,
+      workspaceDirectory,
+    ],
   );
 
   // Desktop pointer keeps ⋯ right after the title; wide touch places ⋯ last inside the trailing
@@ -121,6 +129,7 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
               serverId={serverId}
               cwd={workspaceDirectory}
               projectId={descriptor?.projectId ?? null}
+              links={descriptor?.links}
               activeFile={activeFile}
               hideLabels
             />
@@ -132,6 +141,7 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
   }, [
     activeFile,
     collapseAccessories,
+    descriptor?.links,
     descriptor?.projectId,
     scripts,
     serverId,

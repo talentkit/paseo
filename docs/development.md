@@ -29,6 +29,8 @@ Lifecycle commands (`worktree.setup`, `worktree.teardown`) run in `bash` on macO
 
 `portScript` executes directly without a shell, so point it at a binary or shebang script rather than an inline command or pipeline.
 
+A `scripts` entry with `"type": "link"` and a `url` opens in the client's browser instead of running a process, so it also works against a remote daemon. `{workspacePath}` in the URL becomes the URL-encoded Paseo-owned worktree root, or the workspace directory for ordinary folders. Links appear in the header's **Open** menu.
+
 ## Built packages and Metro
 
 Workspace imports resolve to compiled `dist/` output. Rebuild the producer before diagnosing cross-package type errors:

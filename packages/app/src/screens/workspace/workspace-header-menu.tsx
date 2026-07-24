@@ -44,6 +44,7 @@ import {
   resolveTerminalProfiles,
 } from "@getpaseo/protocol/terminal-profiles";
 import { buildSettingsHostSectionRoute } from "@/utils/host-routes";
+import type { WorkspaceLinkPayload } from "@getpaseo/protocol/messages";
 import type { Theme } from "@/styles/theme";
 import {
   hasUnhealthyScripts,
@@ -172,6 +173,7 @@ function WorkspaceHeaderWorkspaceActionItems({
 export interface WorkspaceHeaderCollapsedAccessories {
   cwd: string | null;
   projectId: string | null;
+  links?: WorkspaceLinkPayload[];
   activeFile?: WorkspaceFileLocation | null;
   scripts: UseWorkspaceScriptsMenuPagesInput;
 }
@@ -271,6 +273,7 @@ function WorkspaceHeaderMenuCollapsedDesktop({
     serverId: workspace.serverId,
     cwd: collapsedAccessories.cwd,
     projectId: collapsedAccessories.projectId,
+    links: collapsedAccessories.links,
     activeFile: collapsedAccessories.activeFile,
   });
   const scriptsMenu = useWorkspaceScriptsMenuPages(collapsedAccessories.scripts);

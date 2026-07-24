@@ -209,6 +209,14 @@ interface SessionTestAccess {
   getAgentPayloadById(agentId: string): Promise<unknown>;
   buildProjectPlacementForWorkspaceId(workspaceId: string): Promise<unknown>;
   buildProjectPlacement(cwd: string): Promise<unknown>;
+  workspaceUpdatesSubscriptions: Map<
+    string,
+    {
+      activeFlush: Promise<void> | null;
+      queuedFlush: { promise: Promise<void> } | null;
+      outboundPump: Promise<void> | null;
+    }
+  >;
   buildWorkspaceDescriptorMap(...args: unknown[]): Promise<Map<string, unknown>>;
   describeWorkspaceRecord(...args: unknown[]): Promise<unknown>;
   describeWorkspaceRecordWithGitData(...args: unknown[]): Promise<unknown>;
@@ -5562,6 +5570,14 @@ test("workspace updates stay scoped to the matching cwd", async () => {
     subscribe: { subscriptionId: "sub-dedup" },
   });
   await flushWorkspaceUpdateBackgroundWork();
+  for (const subscription of session.workspaceUpdatesSubscriptions.values()) {
+    while (subscription.activeFlush || subscription.queuedFlush || subscription.outboundPump) {
+      await (subscription.activeFlush ??
+        subscription.queuedFlush?.promise ??
+        subscription.outboundPump);
+      await flushWorkspaceUpdateBackgroundWork();
+    }
+  }
   session.buildWorkspaceDescriptorMap = async () =>
     new Map([
       [
