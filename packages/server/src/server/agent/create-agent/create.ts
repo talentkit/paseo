@@ -91,6 +91,8 @@ export interface CreateAgentFromMcpInput {
   mode?: string;
   unattended?: boolean;
   promptFailure?: CreateAgentPromptFailureMode;
+  /** Return only after a prompt queued behind workspace setup has started. */
+  waitForQueuedStart?: boolean;
   notifyOnFinish: boolean;
   internal?: boolean;
   /** Omitted with a caller, the caller agent's own background applies. */
@@ -168,6 +170,7 @@ interface ResolvedCreateAgent {
   source?: AgentPromptSource;
   runOptions?: AgentRunOptions;
   promptFailure: CreateAgentPromptFailureMode;
+  waitForQueuedStart?: boolean;
   promptLogger?: Logger;
   createdWorktree?: CreatePaseoWorktreeWorkflowResult;
 }
@@ -373,6 +376,7 @@ async function resolveMcpCreateAgent(
       : undefined,
     createdWorktree,
     promptFailure: input.promptFailure ?? "log",
+    waitForQueuedStart: input.waitForQueuedStart,
   };
 }
 
@@ -469,7 +473,8 @@ async function sendInitialPrompt(
     if (prompt === undefined) {
       return { started: false, liveSnapshot: snapshot };
     }
-    const liveSnapshot = await startCreatedAgentInitialPrompt({
+    const started = await startCreatedAgentInitialPrompt({
+      waitForQueuedStart: resolved.waitForQueuedStart,
       agentStorage: dependencies.agentStorage,
       agentManager: dependencies.agentManager,
       agentId: snapshot.id,
@@ -480,7 +485,7 @@ async function sendInitialPrompt(
       runOptions: resolved.runOptions,
       logger: resolved.promptLogger ?? dependencies.logger,
     });
-    return { started: true, liveSnapshot };
+    return { started: true, liveSnapshot: started.snapshot };
   } catch (error) {
     if (resolved.promptFailure === "throw") {
       throw error;

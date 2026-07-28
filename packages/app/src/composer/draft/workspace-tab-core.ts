@@ -1,9 +1,38 @@
 import { resolveSubmissionReadiness } from "@/provider-selection/provider-selection";
 import type { WorkspaceDraftTabSetup } from "@/workspace-tabs/model";
+import type { DraftCreateAttempt } from "./create-flow";
+import type { PendingCreateAttempt } from "@/stores/create-flow-store";
 
 export interface WorkspaceDraftAutoSubmitConfig {
   provider: string;
   model: string | null;
+}
+
+export function resolveWorkspaceAutoSubmitAttempt(input: {
+  clientMessageId: string;
+  renderedAttempt: DraftCreateAttempt | null;
+  latestStoredAttempt: Pick<PendingCreateAttempt, keyof DraftCreateAttempt | "lifecycle"> | null;
+}): DraftCreateAttempt | null {
+  if (input.renderedAttempt?.clientMessageId === input.clientMessageId) {
+    return input.renderedAttempt;
+  }
+  const stored = input.latestStoredAttempt;
+  if (
+    !stored ||
+    stored.lifecycle !== "active" ||
+    stored.clientMessageId !== input.clientMessageId
+  ) {
+    return null;
+  }
+  return {
+    clientMessageId: stored.clientMessageId,
+    text: stored.text,
+    timestamp: new Date(stored.timestamp),
+    ...(stored.images && stored.images.length > 0 ? { images: stored.images } : {}),
+    ...(stored.attachments && stored.attachments.length > 0
+      ? { attachments: stored.attachments }
+      : {}),
+  };
 }
 
 export function shouldAllowEmptyDraftText(input: {
