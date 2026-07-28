@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { describe, expect, test } from "vitest";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { describe, expect, test, vi } from "vitest";
 import { experimental_createMCPClient } from "ai";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
@@ -29,6 +29,7 @@ import { agentMessageQueueSchema, parseAgentMessages } from "./agent-messages/in
 import type {
   AgentClient,
   AgentPersistenceHandle,
+  AgentPromptInput,
   AgentRunResult,
   AgentSession,
   AgentSessionConfig,
@@ -64,6 +65,24 @@ async function waitForPathExists(options: {
   throw new Error(`Timed out after ${options.timeoutMs}ms waiting for path: ${options.targetPath}`);
 }
 
+async function waitForManagedWorktree(options: {
+  worktreesRoot: string;
+  slug: string;
+  timeoutMs: number;
+}): Promise<string> {
+  const start = Date.now();
+  while (Date.now() - start < options.timeoutMs) {
+    const groups = await readdir(options.worktreesRoot, { withFileTypes: true }).catch(() => []);
+    for (const group of groups) {
+      if (!group.isDirectory()) continue;
+      const candidate = path.join(options.worktreesRoot, group.name, options.slug);
+      if (existsSync(candidate)) return candidate;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`Timed out waiting for managed worktree: ${options.slug}`);
+}
+
 async function getAvailablePort(): Promise<number> {
   return await new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -91,6 +110,28 @@ function getStructuredContent(result: McpToolResult): StructuredContent | null {
     return content;
   }
   return null;
+}
+
+function readStoredWorkspace(
+  paseoHome: string,
+  workspaceId: string,
+): { setupStatus?: string; worktreeRoot: string | null; archivedAt: string | null } | null {
+  const database = openDaemonDatabase({
+    path: path.join(paseoHome, "paseo.db"),
+    modules: [],
+    logger: pino({ level: "silent" }),
+  });
+  try {
+    const [row] = database.read((sql) =>
+      sql.all<{ record_json: string }>(
+        "SELECT record_json FROM workspaces WHERE workspace_id = ?",
+        workspaceId,
+      ),
+    );
+    return row ? JSON.parse(row.record_json) : null;
+  } finally {
+    database.close();
+  }
 }
 
 async function createMcpClient(url: string, authToken?: string | RequestInit): Promise<McpClient> {
@@ -313,8 +354,11 @@ class RecordingAgentClient implements AgentClient {
   }
 }
 
-function createMcpRecordingAgentClients(recorder: LaunchRecorder) {
-  const clients = createTestAgentClients();
+function createMcpRecordingAgentClients(
+  recorder: LaunchRecorder,
+  options?: { onStartTurn?: (prompt: AgentPromptInput) => void },
+) {
+  const clients = createTestAgentClients(options);
   const claude = clients.claude;
   if (!claude) {
     throw new Error("Fake Claude client is not configured");
@@ -570,7 +614,12 @@ describe("agent MCP end-to-end (offline)", () => {
       agentId = typeof payload?.agentId === "string" ? payload.agentId : null;
       expect(agentId).toBeTruthy();
 
-      expect(recorder.recordedLaunches.at(-1)?.mcpServers).toMatchObject({
+      // Generating the workspace name also launches an agent, so look this one up by its token.
+      const authorization = `Bearer ${daemon.agentManager.getAgentMcpToken(agentId!)}`;
+      const agentLaunch = recorder.recordedLaunches.find(
+        (launch) => launch.mcpServers?.paseo?.headers?.Authorization === authorization,
+      );
+      expect(agentLaunch?.mcpServers).toMatchObject({
         paseo: {
           type: "http",
           url: `http://127.0.0.1:${port}/_internal/mcp/agents`,
@@ -804,7 +853,12 @@ describe("agent MCP end-to-end (offline)", () => {
       agentId = typeof payload?.agentId === "string" ? payload.agentId : null;
       expect(agentId).toBeTruthy();
 
-      expect(recorder.recordedLaunches.at(-1)?.mcpServers).toMatchObject({
+      // Generating the workspace name also launches an agent, so look this one up by its token.
+      const authorization = `Bearer ${daemon.agentManager.getAgentMcpToken(agentId!)}`;
+      const agentLaunch = recorder.recordedLaunches.find(
+        (launch) => launch.mcpServers?.paseo?.headers?.Authorization === authorization,
+      );
+      expect(agentLaunch?.mcpServers).toMatchObject({
         paseo: {
           type: "http",
           url: `http://127.0.0.1:${port}/_internal/mcp/agents`,
@@ -1234,6 +1288,8 @@ describe("agent MCP end-to-end (offline)", () => {
     const repoRoot = await mkdtemp(path.join(os.tmpdir(), "paseo-worktree-repo-"));
     const port = await getAvailablePort();
 
+    const recorder: LaunchRecorder = { recordedLaunches: [] };
+    const startedPrompts: AgentPromptInput[] = [];
     const daemonConfig: PaseoDaemonConfig = {
       listen: `127.0.0.1:${port}`,
       paseoHome,
@@ -1241,7 +1297,9 @@ describe("agent MCP end-to-end (offline)", () => {
       hostnames: true,
       mcpEnabled: true,
       mcpDebug: false,
-      agentClients: createTestAgentClients(),
+      agentClients: createMcpRecordingAgentClients(recorder, {
+        onStartTurn: (prompt) => startedPrompts.push(prompt),
+      }),
       agentStoragePath: path.join(paseoHome, "agents"),
     };
 
@@ -1301,24 +1359,36 @@ describe("agent MCP end-to-end (offline)", () => {
       });
       const workspace = getStructuredContent(workspaceResult);
       if (typeof workspace?.workspaceId !== "string") throw new Error("Expected created workspace");
-      const result = await client.callTool({
-        name: "create_agent",
-        args: {
-          workspaceId: workspace.workspaceId,
-          title: "MCP worktree setup terminals",
-          provider: "claude/claude-test-model",
-          settings: { modeId: "bypassPermissions" },
-          initialPrompt: "say done and stop",
-        },
+      const result = await withTimeout({
+        promise: client.callTool({
+          name: "create_agent",
+          args: {
+            workspaceId: workspace.workspaceId,
+            title: "MCP worktree setup terminals",
+            provider: "claude/claude-test-model",
+            settings: { modeId: "bypassPermissions" },
+            initialPrompt: "say done and stop",
+          },
+        }),
+        timeoutMs: 10_000,
+        label: "create_agent should not block on setup",
       });
-
       const payload = getStructuredContent(result);
       agentId = typeof payload?.agentId === "string" ? payload.agentId : null;
       expect(agentId).toBeTruthy();
-      const worktreePath = typeof payload?.cwd === "string" ? payload.cwd : "";
-      expect(worktreePath).toContain(`${path.sep}worktrees${path.sep}`);
+
+      const worktreePath = await waitForManagedWorktree({
+        worktreesRoot: path.join(paseoHome, "worktrees"),
+        slug: "mcp-worktree-setup-test",
+        timeoutMs: 15_000,
+      });
+      expect(payload?.cwd).toBe(worktreePath);
       expect(existsSync(path.join(worktreePath, "setup-done.txt"))).toBe(false);
       expect(existsSync(path.join(worktreePath, "dev-terminal.txt"))).toBe(false);
+      expect(
+        recorder.recordedLaunches.filter((launch) => launch.cwd === worktreePath),
+      ).toHaveLength(1);
+      expect(startedPrompts).toEqual([]);
 
       await writeFile(path.join(worktreePath, "allow-setup"), "ok\n", "utf8");
 
@@ -1330,6 +1400,99 @@ describe("agent MCP end-to-end (offline)", () => {
         targetPath: path.join(worktreePath, "dev-terminal.txt"),
         timeoutMs: 30000,
       });
+      await vi.waitFor(() => expect(startedPrompts).toContain("say done and stop"));
+      expect(startedPrompts.filter((prompt) => prompt === "say done and stop")).toHaveLength(1);
+    } finally {
+      if (agentId) {
+        await client.callTool({ name: "kill_agent", args: { agentId } });
+      }
+      await client.close();
+      await daemon.stop();
+      await rm(paseoHome, { recursive: true, force: true });
+      await rm(repoRoot, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("create_agent keeps a visible failed agent after workspace setup has failed", async () => {
+    const paseoHome = await mkdtemp(path.join(os.tmpdir(), "paseo-home-"));
+    const repoRoot = await mkdtemp(path.join(os.tmpdir(), "paseo-worktree-repo-"));
+    const port = await getAvailablePort();
+    const recorder: LaunchRecorder = { recordedLaunches: [] };
+    const daemon = await createPaseoDaemon(
+      {
+        listen: `127.0.0.1:${port}`,
+        paseoHome,
+        corsAllowedOrigins: [],
+        hostnames: true,
+        mcpEnabled: true,
+        mcpDebug: false,
+        agentClients: createMcpRecordingAgentClients(recorder),
+        agentStoragePath: path.join(paseoHome, "agents"),
+      },
+      pino({ level: "silent" }),
+    );
+    await daemon.start();
+    const client = await createMcpClient(
+      `http://127.0.0.1:${port}/_internal/mcp/agents`,
+      ownerRequest(daemon.getOwnerEndpoint()!),
+    );
+
+    let agentId: string | null = null;
+    try {
+      const { execSync } = await import("node:child_process");
+      execSync("git init -b main", { cwd: repoRoot, stdio: "pipe" });
+      execSync("git config user.email 'test@test.com'", { cwd: repoRoot, stdio: "pipe" });
+      execSync("git config user.name 'Test'", { cwd: repoRoot, stdio: "pipe" });
+      await writeFile(path.join(repoRoot, "paseo.json"), "{ invalid json\n");
+      execSync("git add .", { cwd: repoRoot, stdio: "pipe" });
+      execSync("git -c commit.gpgsign=false commit -m 'initial'", {
+        cwd: repoRoot,
+        stdio: "pipe",
+      });
+
+      const workspaceResult = await client.callTool({
+        name: "create_workspace",
+        args: {
+          isolation: "worktree",
+          path: repoRoot,
+          worktreeSlug: "mcp-worktree-setup-failure",
+          baseBranch: "main",
+        },
+      });
+      const workspace = getStructuredContent(workspaceResult);
+      if (typeof workspace?.workspaceId !== "string") throw new Error("Expected created workspace");
+      await vi.waitFor(async () => {
+        expect(readStoredWorkspace(paseoHome, workspace.workspaceId as string)).toMatchObject({
+          setupStatus: "failed",
+        });
+      });
+      const result = await client.callTool({
+        name: "create_agent",
+        args: {
+          workspaceId: workspace.workspaceId,
+          title: "MCP failed worktree setup",
+          provider: "claude/claude-test-model",
+          settings: { modeId: "bypassPermissions" },
+          initialPrompt: "never runs",
+        },
+      });
+
+      expect(result.isError).toBe(true);
+      const failedAgent = daemon.agentManager
+        .listAgents()
+        .find((agent) => agent.workspaceId === workspace.workspaceId);
+      if (!failedAgent) throw new Error("Expected the failed agent to remain visible");
+      agentId = failedAgent.id;
+      await vi.waitFor(
+        () => expect(daemon.agentManager.getAgent(agentId!)?.lifecycle).toBe("error"),
+        { timeout: 5_000 },
+      );
+      expect(daemon.agentManager.getAgent(agentId!)?.lastError).toContain("paseo.json");
+      expect(recorder.recordedLaunches.filter((launch) => launch.cwd !== repoRoot)).toHaveLength(1);
+      const failedWorkspace = readStoredWorkspace(paseoHome, workspace.workspaceId);
+      expect(failedWorkspace?.archivedAt).toBeNull();
+      expect(failedWorkspace?.worktreeRoot).toMatch(/mcp-worktree-setup-failure$/);
+      expect(existsSync(failedWorkspace?.worktreeRoot ?? "")).toBe(true);
     } finally {
       if (agentId) {
         await client.callTool({ name: "kill_agent", args: { agentId } });

@@ -13,6 +13,7 @@ import type { LaunchTarget } from "@/new-workspace-launch/target";
 import { getHostProjectId, type HostProjectListItem } from "@/projects/host-projects";
 import { hostSupportsFeature } from "@/runtime/host-features";
 import { normalizeWorkspaceDescriptor } from "@/stores/session-store";
+import { useWorkspaceSetupStore } from "@/stores/workspace-setup-store";
 import { startsNewBranch, type PickerCheckoutRequest } from "../new-workspace-picker-item";
 
 /** Where the new workspace is created. */
@@ -137,6 +138,11 @@ export async function createNewWorkspace(input: {
     throw new Error(payload.error ?? input.messages.createFailed);
   }
   const normalizedWorkspace = normalizeWorkspaceDescriptor(payload.workspace);
+  if (request.source.kind === "worktree") {
+    useWorkspaceSetupStore
+      .getState()
+      .requestSetupReveal({ serverId: input.serverId, workspaceId: normalizedWorkspace.id });
+  }
   const workspaceForInitialMerge = input.withInitialAgent
     ? { ...normalizedWorkspace, status: "running" as const, statusEnteredAt: new Date() }
     : normalizedWorkspace;

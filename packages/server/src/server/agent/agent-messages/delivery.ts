@@ -94,7 +94,7 @@ export interface QueuedAgentMessageReceipt {
 export type AgentMessageReceipt = DispatchedAgentMessageReceipt | QueuedAgentMessageReceipt;
 export type ProjectedAgentMessageReceipt =
   | {
-      disposition: PromptDispatchDisposition;
+      disposition: Exclude<PromptDispatchDisposition, "setup_pending">;
       messageId: string;
       activeTurnBehavior: AgentMessageBehavior;
       guidance: string;
@@ -110,20 +110,12 @@ export type ProjectedAgentMessageReceipt =
 export function projectAgentMessageReceipt(
   receipt: AgentMessageReceipt,
 ): ProjectedAgentMessageReceipt {
-  if (receipt.status === "queued") {
-    return {
-      deliveryStatus: "queued",
-      messageId: receipt.messageId,
-      activeTurnBehavior: receipt.activeTurnBehavior,
-      guidance: receipt.guidance,
-    };
+  const { messageId, activeTurnBehavior, guidance } = receipt;
+  // A prompt held for workspace setup has not reached the provider, so clients see it as queued.
+  if (receipt.status === "queued" || receipt.disposition === "setup_pending") {
+    return { deliveryStatus: "queued", messageId, activeTurnBehavior, guidance };
   }
-  return {
-    disposition: receipt.disposition,
-    messageId: receipt.messageId,
-    activeTurnBehavior: receipt.activeTurnBehavior,
-    guidance: receipt.guidance,
-  };
+  return { disposition: receipt.disposition, messageId, activeTurnBehavior, guidance };
 }
 
 export type DirectSendResult<Result extends PromptDispatchResult> =

@@ -49,6 +49,7 @@ import type { Logger } from "pino";
 import type { ProviderPaseoToolsPolicy } from "@getpaseo/protocol/provider-config";
 import { z } from "zod";
 import type { TerminalManager } from "../../terminal/terminal-manager.js";
+import type { WorkspaceSetupReadiness } from "../workspace-setup-readiness.js";
 
 import {
   AgentTurnStartCanceledError,
@@ -839,6 +840,7 @@ export interface AgentManagerOptions {
     agentId: string;
     expectedTurnId: string;
   }) => Promise<void>;
+  workspaceSetupReadiness?: Pick<WorkspaceSetupReadiness, "isPending" | "waitUntilReady">;
   logger: Logger;
 }
 
@@ -1716,6 +1718,7 @@ export class AgentManager {
   private readonly resolveWorkspaceProjectResourceApproval:
     | AgentManagerOptions["resolveWorkspaceProjectResourceApproval"]
     | undefined;
+  private readonly workspaceSetupReadiness: AgentManagerOptions["workspaceSetupReadiness"];
   private acceptingAgentRegistrations = true;
 
   constructor(options: AgentManagerOptions) {
@@ -1744,6 +1747,7 @@ export class AgentManager {
         options.rescueTimeouts?.interruptSessionMs ?? INTERRUPT_SESSION_TIMEOUT_MS,
     };
     this.beforeSteerUnavailableFallback = options.beforeSteerUnavailableFallback;
+    this.workspaceSetupReadiness = options.workspaceSetupReadiness;
     this.agentStreamCoalescer = new AgentStreamCoalescer({
       windowMs: options.agentStreamCoalesceWindowMs ?? AGENT_STREAM_COALESCE_DEFAULT_WINDOW_MS,
       timers: { setTimeout, clearTimeout },
@@ -6024,6 +6028,11 @@ export class AgentManager {
     }
   }
 
+  private async waitForWorkspaceSetup(agent: ActiveManagedAgent): Promise<void> {
+    if (!agent.workspaceId) return;
+    await this.workspaceSetupReadiness?.waitUntilReady(agent.workspaceId);
+  }
+
   private async startPendingForegroundTurn(params: {
     agent: ActiveManagedAgent;
     agentId: string;
@@ -6039,6 +6048,7 @@ export class AgentManager {
     }
     let effectivePrompt = prompt;
     try {
+      await this.waitForWorkspaceSetup(agent);
       // A rewind still open from an earlier failure must settle before the conversation moves on.
       await this.settleOpenRewind(agent, { judge: false });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
@@ -7020,6 +7030,11 @@ export class AgentManager {
     };
   }
 
+  isAgentWaitingForWorkspaceSetup(agentId: string): boolean {
+    const agent = this.requireAgent(agentId);
+    return Boolean(agent.workspaceId && this.workspaceSetupReadiness?.isPending(agent.workspaceId));
+  }
+
   async respondToPermission(
     agentId: string,
     requestId: string,
@@ -7829,6 +7844,9 @@ export class AgentManager {
       // This prevents race condition if callback fires synchronously with replayState: true
       unsubscribe = this.subscribe(
         (event) => {
+          if (finished) {
+            return;
+          }
           if (event.type === "agent_state") {
             currentStatus = event.agent.lifecycle;
             const pending = this.peekPendingPermission(event.agent);
@@ -7838,6 +7856,13 @@ export class AgentManager {
             }
             if (isStartingOrRunning(event.agent.lifecycle)) {
               hasStarted = true;
+              return;
+            }
+            if (
+              pendingForegroundRun?.start.status === "pending" &&
+              !pendingForegroundRun.settled &&
+              this.isAgentWaitingForWorkspaceSetup(agentId)
+            ) {
               return;
             }
             if (!waitForActive || hasStarted) {

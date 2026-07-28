@@ -48,6 +48,9 @@ export function describeAgentMessage(outcome: AgentMessageOutcome): string {
     if (outcome.disposition === "steered") {
       return "Steered the running turn. The agent reads your message at its next step and keeps working.";
     }
+    if (outcome.disposition === "setup_pending") {
+      return "Accepted. The prompt starts when the workspace setup finishes.";
+    }
     if (outcome.disposition === "out_of_band") {
       return "Handled directly by the provider.";
     }

@@ -32,3 +32,5 @@ Explorer is a dedicated dock/overlay for workspace tools; the side pane is an or
 | `ambient` | opens in compatible pane | focuses where it lives     |
 
 Implicit opens use `prefer` so they never yank an existing tab out of a user-chosen pane. Closing an auto-opened PR tab opts that workspace out of future automatic PR opens.
+
+Creating a managed worktree opens its running Setup tab beside the chat. A failure found later adds a background tab to the main pane. Returning to a running or successful setup opens nothing.

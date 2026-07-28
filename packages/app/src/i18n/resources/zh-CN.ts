@@ -757,6 +757,7 @@ export const zhCN: TranslationResources = {
         run: "运行设置",
         runFailed: "运行工作区设置失败",
       },
+      waitingForWorkspace: "正在等待工作区设置完成",
       empty: {
         noCommands: "此工作区没有运行初始化命令。",
       },

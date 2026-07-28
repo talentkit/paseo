@@ -13,6 +13,7 @@ import {
   handleCreatePaseoWorktreeRequest,
   handleWorkspaceSetupStatusRequest,
   handleWorkspaceSetupRunRequest,
+  WorkspaceSetupExecutionError,
 } from "./worktree-session.js";
 import {
   createWorktree as createWorktreePrimitive,
@@ -51,6 +52,7 @@ import { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js
 import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
 import { workspaceReadsFromListAll } from "./test-utils/workspace-reads.js";
 import { withUntrustedPullRefHead } from "./test-utils/untrusted-pull-ref-forge.js";
+import { WorkspaceSetupReadiness } from "./workspace-setup-readiness.js";
 
 interface LegacyCreateWorktreeTestOptions {
   branchName: string;
@@ -110,6 +112,8 @@ function createWorkflowForRequestTest(options: {
         createPaseoWorktree,
         warmWorkspaceGitData: options.warmWorkspaceGitData ?? (async () => {}),
         autoNameWorkspaceBranchForFirstAgent: () => {},
+        generateWorkspaceNameForFirstAgent: async () => null,
+        workspaceSetupReadiness: new WorkspaceSetupReadiness(),
         emitWorkspaceUpdateForWorkspaceId: async () => {},
         cacheWorkspaceSetupSnapshot: () => {},
         emit: () => {},
@@ -304,8 +308,12 @@ function createWorktreeWorkflowForTest(options: { paseoHome: string; github: For
         warmWorkspaceGitData: async () => {},
         autoNameWorkspaceBranchForFirstAgent: () => {},
         assertWorkspaceAutomationAllowed: assertAutomationAllowed,
-        startWorkspaceSetup: (_workspaceId, operation) => {
-          setupPromises.push(operation(new AbortController().signal));
+        generateWorkspaceNameForFirstAgent: async () => null,
+        workspaceSetupReadiness: {
+          start: async (_workspaceId, _worktreePath, operation) => {
+            setupPromises.push(operation(new AbortController().signal));
+          },
+          waitUntilReady: async () => {},
         },
         emitWorkspaceUpdateForWorkspaceId: async () => {},
         cacheWorkspaceSetupSnapshot: () => {},
@@ -495,6 +503,8 @@ describe("create-agent worktree setup boundary", () => {
         createPaseoWorktree: createPaseoWorktreeForTest({ paseoHome }),
         warmWorkspaceGitData: async () => {},
         autoNameWorkspaceBranchForFirstAgent: () => {},
+        generateWorkspaceNameForFirstAgent: async () => null,
+        workspaceSetupReadiness: new WorkspaceSetupReadiness(),
         assertWorkspaceAutomationAllowed: async () => {
           throw new WorkspaceAutomationBlockedError({
             kind: "change_request",
@@ -792,6 +802,146 @@ describe("create-agent worktree setup boundary", () => {
     expect(trusted.workspace.untrustedSource).toBeUndefined();
     expect(readFileSync(setupMarker, "utf8")).toContain("trusted-branch");
   });
+  test("names the branch and worktree before setup starts", async () => {
+    const { tempDir, repoDir } = createGitRepo();
+    const paseoHome = path.join(tempDir, ".paseo");
+    const events: string[] = [];
+    const autoNameWorkspaceBranchForFirstAgent = vi.fn();
+    const createPaseoWorktree = vi.fn(createPaseoWorktreeForTest({ paseoHome }));
+
+    const result = await createPaseoWorktreeWorkflow(
+      {
+        paseoHome,
+        createPaseoWorktree: async (input, options) => {
+          events.push("create");
+          return createPaseoWorktree(input, options);
+        },
+        warmWorkspaceGitData: async () => {},
+        autoNameWorkspaceBranchForFirstAgent,
+        generateWorkspaceNameForFirstAgent: async () => {
+          events.push("name");
+          return {
+            title: "Fix worktree branch naming",
+            branch: "fix-worktree-branch-naming",
+          };
+        },
+        workspaceSetupReadiness: {
+          start: async () => {
+            events.push("setup");
+          },
+          waitUntilReady: async () => {
+            throw new Error("setup failed");
+          },
+        },
+        emitWorkspaceUpdateForWorkspaceId: async () => {},
+        cacheWorkspaceSetupSnapshot: () => {},
+        emit: () => {},
+        sessionLogger: createLogger(),
+        terminalManager: null,
+        scriptRuntimeStore: null,
+        projectConfigStore: createTestProjectConfigStore(),
+        getDaemonTcpPort: null,
+        getDaemonTcpHost: null,
+        onScriptsChanged: null,
+        lifecycle: null,
+      },
+      {
+        cwd: repoDir,
+        worktreeSlug: "wrathful-swan",
+        firstAgentContext: { prompt: "Fix worktree branch naming" },
+        paseoHome,
+      },
+    );
+
+    expect(events).toEqual(["name", "create", "setup"]);
+    expect(createPaseoWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({
+        branchName: "fix-worktree-branch-naming",
+        worktreeSlug: "fix-worktree-branch-naming",
+        title: "Fix worktree branch naming",
+        nameSource: "first-agent",
+      }),
+      undefined,
+    );
+    expect(result.worktree.branchName).toBe("fix-worktree-branch-naming");
+    expect(path.basename(result.worktree.worktreePath)).toBe("fix-worktree-branch-naming");
+    expect(result.workspace.title).toBe("Fix worktree branch naming");
+    expect(autoNameWorkspaceBranchForFirstAgent).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { name: "returns nothing", generated: null },
+    { name: "returns an invalid branch", generated: { title: "Fix naming", branch: "Fix Naming" } },
+  ])("keeps the placeholder name when first-agent naming $name", async ({ generated }) => {
+    const { tempDir, repoDir } = createGitRepo();
+    const paseoHome = path.join(tempDir, ".paseo");
+    const autoNameWorkspaceBranchForFirstAgent = vi.fn();
+    const startSetup = vi.fn(async () => {});
+
+    const result = await createPaseoWorktreeWorkflow(
+      {
+        paseoHome,
+        createPaseoWorktree: createPaseoWorktreeForTest({ paseoHome }),
+        warmWorkspaceGitData: async () => {},
+        autoNameWorkspaceBranchForFirstAgent,
+        generateWorkspaceNameForFirstAgent: async () => generated,
+        workspaceSetupReadiness: {
+          start: startSetup,
+          waitUntilReady: async () => {},
+        },
+        emitWorkspaceUpdateForWorkspaceId: async () => {},
+        cacheWorkspaceSetupSnapshot: () => {},
+        emit: () => {},
+        sessionLogger: createLogger(),
+        terminalManager: null,
+        scriptRuntimeStore: null,
+        projectConfigStore: createTestProjectConfigStore(),
+        getDaemonTcpPort: null,
+        getDaemonTcpHost: null,
+        onScriptsChanged: null,
+        lifecycle: null,
+      },
+      {
+        cwd: repoDir,
+        worktreeSlug: "wrathful-swan",
+        firstAgentContext: { prompt: "Fix worktree branch naming" },
+        paseoHome,
+      },
+    );
+
+    expect(result.worktree.branchName).toBe("wrathful-swan");
+    expect(path.basename(result.worktree.worktreePath)).toBe("wrathful-swan");
+    expect(result.workspace.title).toBe("Fix worktree branch naming");
+    expect(startSetup).toHaveBeenCalledOnce();
+    // A later rename would change the branch under the running setup.
+    expect(autoNameWorkspaceBranchForFirstAgent).not.toHaveBeenCalled();
+  });
+
+  test("suffixes generated branch and worktree collisions as one name", async () => {
+    const { tempDir, repoDir } = createGitRepo();
+    const paseoHome = path.join(tempDir, ".paseo");
+    const createPaseoWorktree = createPaseoWorktreeForTest({ paseoHome });
+    const input = {
+      cwd: repoDir,
+      branchName: "investigate-trello-514-reuse-suggestions",
+      worktreeSlug: "investigate-trello-514-reuse-suggestions",
+      title: "Investigate Trello #514 reuse suggestions",
+      nameSource: "first-agent" as const,
+      paseoHome,
+    };
+
+    const first = await createPaseoWorktree(input);
+    const second = await createPaseoWorktree(input);
+
+    expect(first.worktree.branchName).toBe("investigate-trello-514-reuse-suggestions");
+    expect(path.basename(first.worktree.worktreePath)).toBe(
+      "investigate-trello-514-reuse-suggestions",
+    );
+    expect(second.worktree.branchName).toBe("investigate-trello-514-reuse-suggestions-2");
+    expect(path.basename(second.worktree.worktreePath)).toBe(
+      "investigate-trello-514-reuse-suggestions-2",
+    );
+  });
 });
 
 function createAgentStorageStub(): Pick<AgentStorage, "listByWorkspace"> {
@@ -927,12 +1077,14 @@ describe("runWorktreeSetupInBackground", () => {
         slug: "feature-subdirectory-setup",
         worktreePath: worktree.worktreePath,
         workspaceCwd,
+        signal: controller.signal,
       },
-      controller.signal,
     );
     const stop = async () => {
       controller.abort();
-      await completion;
+      await completion.catch((error: unknown) => {
+        expect(error).toBeInstanceOf(WorkspaceSetupExecutionError);
+      });
     };
     stopSetup = stop;
     return { tempDir, workspaceCwd, worktreePath: worktree.worktreePath, completion, stop };
@@ -1103,30 +1255,32 @@ describe("runWorktreeSetupInBackground", () => {
     const emitWorkspaceUpdateForWorkspaceId = vi.fn(async () => {});
     const workspaceId = "ws-broken-feature";
 
-    await runWorktreeSetupInBackground(
-      {
-        paseoHome,
-        emitWorkspaceUpdateForWorkspaceId,
-        cacheWorkspaceSetupSnapshot: (snapshotWorkspaceId, snapshot) =>
-          snapshots.set(snapshotWorkspaceId, snapshot),
-        emit: (message) => emitted.push(message),
-        sessionLogger: logger,
-        terminalManager: null,
-        projectConfigStore: createTestProjectConfigStore(),
-      },
-      {
-        requestCwd: repoDir,
-        repoRoot: repoDir,
-        workspaceId,
-        worktree: {
-          branchName: "broken-feature",
+    await expect(
+      runWorktreeSetupInBackground(
+        {
+          paseoHome,
+          emitWorkspaceUpdateForWorkspaceId,
+          cacheWorkspaceSetupSnapshot: (snapshotWorkspaceId, snapshot) =>
+            snapshots.set(snapshotWorkspaceId, snapshot),
+          emit: (message) => emitted.push(message),
+          sessionLogger: logger,
+          terminalManager: null,
+          projectConfigStore: createTestProjectConfigStore(),
+        },
+        {
+          requestCwd: repoDir,
+          repoRoot: repoDir,
+          workspaceId,
+          worktree: {
+            branchName: "broken-feature",
+            worktreePath,
+          },
+          shouldBootstrap: true,
+          slug: "broken-feature",
           worktreePath,
         },
-        shouldBootstrap: true,
-        slug: "broken-feature",
-        worktreePath,
-      },
-    );
+      ),
+    ).rejects.toThrow(/Failed to parse paseo\.json/);
 
     const progressMessages = emitted.filter(
       (message): message is Extract<SessionOutboundMessage, { type: "workspace_setup_progress" }> =>
@@ -1265,6 +1419,70 @@ describe("runWorktreeSetupInBackground", () => {
         status: "completed",
         error: null,
       });
+    },
+  );
+
+  test.skipIf(isPlatform("win32"))(
+    "coalesces bursty setup output and flushes the complete final snapshot",
+    async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      try {
+        const { tempDir, repoDir } = createGitRepo({
+          paseoConfig: {
+            worktree: {
+              setup: [
+                "node -e \"for (let i = 0; i < 200; i++) process.stdout.write('line-' + i + '\\\\n')\"",
+              ],
+            },
+          },
+        });
+        cleanupPaths.push(tempDir);
+
+        const paseoHome = path.join(tempDir, ".paseo");
+        const createdWorktree = await createLegacyWorktreeForTest({
+          branchName: "feature-bursty-setup",
+          cwd: repoDir,
+          baseBranch: "main",
+          worktreeSlug: "feature-bursty-setup",
+          runSetup: false,
+          paseoHome,
+        });
+        const emitted: SessionOutboundMessage[] = [];
+
+        await runWorktreeSetupInBackground(
+          {
+            paseoHome,
+            emitWorkspaceUpdateForWorkspaceId: async () => {},
+            cacheWorkspaceSetupSnapshot: () => {},
+            emit: (message) => emitted.push(message),
+            sessionLogger: createLogger(),
+            terminalManager: null,
+            projectConfigStore: createTestProjectConfigStore(),
+          },
+          {
+            requestCwd: repoDir,
+            repoRoot: repoDir,
+            workspaceId: "ws-bursty-setup",
+            worktree: createdWorktree,
+            shouldBootstrap: true,
+            slug: "feature-bursty-setup",
+            worktreePath: createdWorktree.worktreePath,
+          },
+        );
+
+        const progressMessages = emitted.filter(
+          (
+            message,
+          ): message is Extract<SessionOutboundMessage, { type: "workspace_setup_progress" }> =>
+            message.type === "workspace_setup_progress",
+        );
+        expect(progressMessages).toHaveLength(2);
+        expect(progressMessages[0]?.payload.status).toBe("running");
+        expect(progressMessages[1]?.payload.status).toBe("completed");
+        expect(progressMessages[1]?.payload.detail.commands[0]?.log).toContain("line-199");
+      } finally {
+        vi.useRealTimers();
+      }
     },
   );
 
@@ -1504,27 +1722,23 @@ describe("runWorktreeSetupInBackground", () => {
 
   test("returns the cached workspace setup snapshot for status requests", async () => {
     const emitted: SessionOutboundMessage[] = [];
-    const snapshots = new Map([
-      [
-        "ws-feature-a",
-        {
-          status: "completed",
-          detail: {
-            type: "worktree_setup",
-            worktreePath: "/repo/.paseo/worktrees/feature-a",
-            branchName: "feature-a",
-            log: "done",
-            commands: [],
-          },
-          error: null,
-        },
-      ],
-    ]);
+    const workspaceSetupReadiness = new WorkspaceSetupReadiness();
+    workspaceSetupReadiness.setSnapshot("ws-feature-a", {
+      status: "completed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/repo/.paseo/worktrees/feature-a",
+        branchName: "feature-a",
+        log: "done",
+        commands: [],
+      },
+      error: null,
+    });
 
     await handleWorkspaceSetupStatusRequest(
       {
         emit: (message) => emitted.push(message),
-        workspaceSetupSnapshots: snapshots,
+        workspaceSetupReadiness,
         getWorkspace: async () => null,
       },
       {
@@ -1560,7 +1774,7 @@ describe("runWorktreeSetupInBackground", () => {
     await handleWorkspaceSetupStatusRequest(
       {
         emit: (message) => emitted.push(message),
-        workspaceSetupSnapshots: new Map(),
+        workspaceSetupReadiness: new WorkspaceSetupReadiness(),
         getWorkspace: async () => null,
       },
       {
@@ -1585,7 +1799,7 @@ describe("runWorktreeSetupInBackground", () => {
     await handleWorkspaceSetupStatusRequest(
       {
         emit: (message) => emitted.push(message),
-        workspaceSetupSnapshots: new Map(),
+        workspaceSetupReadiness: new WorkspaceSetupReadiness(),
         getWorkspace: async () =>
           ({
             workspaceId: "ws-fork",
@@ -1650,10 +1864,15 @@ describe("runWorktreeSetupInBackground", () => {
         blocked = false;
         return true;
       },
-      startWorkspaceSetup: (
-        _workspaceId: string,
-        operation: (signal: AbortSignal) => Promise<void>,
-      ) => operations.push(operation),
+      workspaceSetupReadiness: {
+        start: async (
+          _workspaceId: string,
+          _worktreePath: string,
+          operation: (signal: AbortSignal) => Promise<void>,
+        ) => {
+          operations.push(operation);
+        },
+      },
       emitWorkspaceUpdateForWorkspaceId: vi.fn(async () => {}),
       cacheWorkspaceSetupSnapshot: vi.fn(),
       emit: (message: SessionOutboundMessage) => emitted.push(message),

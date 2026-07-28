@@ -24,6 +24,7 @@ import { useClosingWorkspaceTabIds } from "@/workspace-tabs/close";
 import type { WorkspaceTab } from "@/workspace-tabs/model";
 import { normalizeWorkspaceTabTarget } from "@/workspace-tabs/identity";
 import { revealWorkspaceTab } from "@/workspace-tabs/navigation";
+import { openWorkspaceTargetAtLocation } from "@/workspace-tabs/open-beside";
 import { useWorkspaceScreenModel } from "@/workspace/context";
 import type { WorkspaceRef } from "@/workspace/ref";
 
@@ -178,5 +179,48 @@ export function useSeedSetupTab(
     workspaceId,
     serverId,
     setupStatus,
+  ]);
+}
+
+/**
+ * Opens the Setup tab beside the chat once, when creating the workspace asked for it. A layout
+ * without side panes gets it as a background tab, so it does not cover the chat.
+ */
+export function useRevealRequestedSetupTab(
+  { serverId, workspaceId, key }: WorkspaceRef,
+  { isFocused }: { isFocused: boolean },
+): void {
+  const { commands } = useWorkspaceScreenModel();
+  const setupStatus = useWorkspace(serverId, workspaceId)?.setupStatus ?? null;
+  const hasHydratedLayoutStore = useWorkspaceLayoutStoreHydrated();
+  const revealRequested = useWorkspaceSetupStore((state) =>
+    state.requestedSetupRevealKeys.has(key),
+  );
+  const clearSetupRevealRequest = useWorkspaceSetupStore((state) => state.clearSetupRevealRequest);
+
+  useEffect(() => {
+    if (!isFocused || !hasHydratedLayoutStore || !revealRequested || setupStatus === null) {
+      return;
+    }
+    if (setupStatus !== "completed") {
+      const target = normalizeWorkspaceTabTarget({ kind: "setup", workspaceId });
+      if (!target) return;
+      const hasSidePanes = useWorkspaceLayoutStore.getState().layoutMode === "split-panes";
+      const tabId = hasSidePanes
+        ? openWorkspaceTargetAtLocation({ workspaceKey: key, target, location: "side" })
+        : commands.tabs.openInBackground(target, { mode: "prefer", paneId: DEFAULT_PANE_ID });
+      if (!tabId) return;
+    }
+    clearSetupRevealRequest({ serverId, workspaceId });
+  }, [
+    clearSetupRevealRequest,
+    commands,
+    hasHydratedLayoutStore,
+    isFocused,
+    key,
+    revealRequested,
+    serverId,
+    setupStatus,
+    workspaceId,
   ]);
 }

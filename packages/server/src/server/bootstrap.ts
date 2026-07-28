@@ -111,7 +111,6 @@ export async function fanOutReconciledWorkspaceUpdates(input: {
 }
 
 import { VoiceAssistantWebSocketServer, isDaemonOriginAllowed } from "./websocket-server.js";
-import { WorkspaceSetupRuntime } from "./workspace-setup-runtime.js";
 import { createWorkspaceLabelService } from "./workspace-labels/index.js";
 import { createChangeRequestRouter } from "../services/change-request-router.js";
 import { createForgeService } from "../services/forge-registry.js";
@@ -120,6 +119,7 @@ import { createGitHubService } from "../services/github-service.js";
 import { createPaseoWorktree as createRegisteredPaseoWorktree } from "./paseo-worktree-service.js";
 import { createWorkspaceProvisioningService } from "./session/workspace-provisioning/workspace-provisioning-service.js";
 import { createPaseoWorktreeWorkflow } from "./worktree-session.js";
+import { WorkspaceSetupReadiness } from "./workspace-setup-readiness.js";
 import { DownloadTokenStore } from "./file-download/token-store.js";
 import { formatAttachmentContentDisposition } from "./file-download/content-disposition.js";
 import type { OpenAiSpeechProviderConfig } from "./speech/providers/openai/config.js";
@@ -152,6 +152,7 @@ import { providerInstancesSchema } from "./agent/provider-instances/index.js";
 import { createAgentProviderRuntime } from "./agent/provider-runtime.js";
 import { PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS } from "./agent/provider-refresh-schedule.js";
 import { bootstrapWorkspaceRegistries } from "./workspace-registry-bootstrap.js";
+import type { WorkspaceRegistry } from "./workspace-registry.js";
 import { SqliteWorkspaceRegistry, workspaceRegistrySchema } from "./sqlite-workspace-registry.js";
 import { WorkspaceReconciliationService } from "./workspace-reconciliation-service.js";
 import { FileBackedProjectRegistry, type WorkspaceArchiveContext } from "./workspace-registry.js";
@@ -658,6 +659,39 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
   return initialConfig;
 }
 
+interface RestoreWorkspaceSetupReadinessInput {
+  workspaceRegistry: Pick<WorkspaceRegistry, "listActive">;
+  workspaceSetupReadiness: WorkspaceSetupReadiness;
+  markInterrupted: (workspaceId: string, error: string) => Promise<void>;
+}
+
+async function restoreWorkspaceSetupReadiness({
+  workspaceRegistry,
+  workspaceSetupReadiness,
+  markInterrupted,
+}: RestoreWorkspaceSetupReadinessInput): Promise<void> {
+  for (const workspace of await workspaceRegistry.listActive()) {
+    if (!workspace.worktreeRoot) continue;
+    if (workspace.setupStatus === "pending") {
+      const interruptionError = "Workspace setup was interrupted by a daemon restart";
+      await markInterrupted(workspace.workspaceId, interruptionError);
+      workspaceSetupReadiness.restoreInterrupted(
+        workspace.workspaceId,
+        workspace.worktreeRoot,
+        workspace.branch,
+        interruptionError,
+      );
+    } else if (workspace.setupStatus === "failed") {
+      workspaceSetupReadiness.restoreInterrupted(
+        workspace.workspaceId,
+        workspace.worktreeRoot,
+        workspace.branch,
+        workspace.setupError ?? "Workspace setup failed",
+      );
+    }
+  }
+}
+
 export async function createPaseoDaemon(
   config: PaseoDaemonConfig,
   rootLogger: Logger,
@@ -920,7 +954,6 @@ async function assemblePaseoDaemon({
     fileObserver: workspaceFileObserver,
     logger: logger.child({ module: "project-config" }),
   });
-  const workspaceSetupRuntime = new WorkspaceSetupRuntime();
   const workspaceArchiveOperations = new WorkspaceArchiveOperations();
   let configuredHostnames = config.hostnames ?? config.allowedHosts;
   let appBaseUrl = config.appBaseUrl ?? "https://app.paseo.sh";
@@ -1252,6 +1285,24 @@ async function assemblePaseoDaemon({
     paseoHome: config.paseoHome,
     workspaceRegistry,
   });
+  const updateWorkspaceSetupStatus = async (
+    workspaceId: string,
+    setupStatus: "pending" | "completed" | "failed",
+    setupError: string | null,
+  ): Promise<void> => {
+    // Leave updatedAt alone: clients receive it, so a new value would resend the status
+    // the setup observation already published and count setup as workspace activity.
+    await workspaceRegistry.update(workspaceId, (workspace) => ({
+      ...workspace,
+      setupStatus,
+      setupError,
+    }));
+  };
+  const workspaceSetupReadiness = new WorkspaceSetupReadiness({
+    markPending: (workspaceId) => updateWorkspaceSetupStatus(workspaceId, "pending", null),
+    markCompleted: (workspaceId) => updateWorkspaceSetupStatus(workspaceId, "completed", null),
+    markFailed: (workspaceId, error) => updateWorkspaceSetupStatus(workspaceId, "failed", error),
+  });
   const github = createGitHubService();
   const forgeResolver = createForgeResolver({
     createService: (forge) => (forge === "github" ? github : createForgeService(forge)),
@@ -1359,6 +1410,7 @@ async function assemblePaseoDaemon({
         createRealpathAwarePathMatcher(workspace.cwd)(cwd)
       );
     },
+    workspaceSetupReadiness,
     logger,
   });
   const agentProjector = new AgentProjector({
@@ -1442,11 +1494,18 @@ async function assemblePaseoDaemon({
     logger,
   });
   await workspaceLabelService.initialize();
+  await restoreWorkspaceSetupReadiness({
+    workspaceRegistry,
+    workspaceSetupReadiness,
+    markInterrupted: (workspaceId, error) =>
+      updateWorkspaceSetupStatus(workspaceId, "failed", error),
+  });
   logger.info({ elapsed: elapsed() }, "Workspace registries bootstrapped");
   const teardownArchivedWorkspaceRuntime = (workspaceId: string): void => {
     void closeWorkspaceServiceTunnels(tunnelManager, workspaceId);
     scriptRuntimeStore.removeForWorkspace(workspaceId);
     releaseWorkspaceServicePortPlan(workspaceId);
+    workspaceSetupReadiness.forget(workspaceId);
   };
   const workspaceReconciliation = new WorkspaceReconciliationService({
     serverId,
@@ -1617,7 +1676,7 @@ async function assemblePaseoDaemon({
         { terminalManager, sessionLogger: overrides.sessionLogger ?? logger },
         workspaceIdToKill,
       ),
-    stopWorkspaceSetup: (workspaceIdToStop) => workspaceSetupRuntime.stop(workspaceIdToStop),
+    stopWorkspaceSetup: (workspaceIdToStop) => workspaceSetupReadiness.stop(workspaceIdToStop),
     assertWorkspaceAutomationAllowed: (guardedWorkspaceId) =>
       assertWorkspaceAutomationAllowedForWorkspace(workspaceRegistry, guardedWorkspaceId),
     isCheckoutUntrusted: (checkoutPath) => isCheckoutUntrusted(workspaceRegistry, checkoutPath),
@@ -1684,12 +1743,15 @@ async function assemblePaseoDaemon({
         },
         autoNameWorkspaceBranchForFirstAgent: (autoNameInput) =>
           workspaceAutoName.scheduleForWorktree(autoNameInput),
+        generateWorkspaceNameForFirstAgent: (nameInput) =>
+          workspaceAutoName.generateForWorktreeCreation(nameInput),
+        workspaceSetupReadiness,
         emitWorkspaceUpdateForWorkspaceId: async (workspaceId) => {
           await emitWorkspaceUpdatesExternal([workspaceId]);
         },
-        cacheWorkspaceSetupSnapshot: () => {},
-        startWorkspaceSetup: (workspaceId, operation) =>
-          workspaceSetupRuntime.start(workspaceId, operation),
+        cacheWorkspaceSetupSnapshot: (workspaceId, snapshot) => {
+          return workspaceSetupReadiness.setSnapshot(workspaceId, snapshot);
+        },
         assertWorkspaceAutomationAllowed: (guardedWorkspaceId) =>
           assertWorkspaceAutomationAllowedForWorkspace(workspaceRegistry, guardedWorkspaceId),
         emit: emitExternalSessionMessage,
@@ -2512,7 +2574,7 @@ async function assemblePaseoDaemon({
               },
               browserToolsBroker,
               hubRelationships,
-              workspaceSetupRuntime,
+              workspaceSetupReadiness,
               pluginRuntime,
               orchestrationSkills,
               workspaceLabelService,
@@ -2652,6 +2714,7 @@ async function assemblePaseoDaemon({
       );
       agentManager.prepareForShutdown();
       await restartRecovery.captureRunningAgents();
+      await workspaceSetupReadiness.stopAll();
       await closeAllAgents(logger, agentManager);
       await withTimeout({
         promise: pluginRuntime.drainEvents(),

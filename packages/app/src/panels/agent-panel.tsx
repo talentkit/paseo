@@ -1885,7 +1885,14 @@ const AgentStreamSection = memo(function AgentStreamSection({
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
   onOpenWorkspaceDirectory?: (directoryPath: string) => void;
 }) {
+  const { t } = useTranslation();
   const isCompactFormFactor = useIsCompactFormFactor();
+  const isWorkspaceSetupRunning = useSessionStore((state) => {
+    const setupWorkspaceId = workspace?.workspaceId ?? agent?.workspaceId;
+    return setupWorkspaceId
+      ? state.sessions[serverId]?.workspaces.get(setupWorkspaceId)?.setupStatus === "running"
+      : false;
+  });
   // The track bar's space is reserved whenever the bar is mounted, pills or not: pills come and go
   // every turn, and the transcript must not jump with them.
   const bottomOverlayTailClearance = reservesTrack
@@ -1983,6 +1990,9 @@ const AgentStreamSection = memo(function AgentStreamSection({
       toast={toast}
       pendingMessageSubmissions={pendingMessageSubmissions}
       turnPresentation={turnPresentation}
+      runningStatusLabel={
+        isWorkspaceSetupRunning ? t("workspace.setup.waitingForWorkspace") : undefined
+      }
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       onOpenWorkspaceDirectory={onOpenWorkspaceDirectory}
     />

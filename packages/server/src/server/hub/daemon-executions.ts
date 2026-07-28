@@ -197,6 +197,7 @@ export class DaemonExecutions implements HubExecutionAgents {
         title: input.prompt,
         initialPrompt: input.prompt,
         promptFailure: "throw",
+        waitForQueuedStart: true,
         cwd: input.cwd,
         mode: input.modeId,
         thinking: input.thinkingOptionId,
@@ -409,6 +410,7 @@ function toCreateAgentWorktree(target: CreateAgentWorktreeTarget | undefined) {
   if (target.mode === "branch-off") {
     return {
       worktreeName: target.newBranch,
+      branchName: target.newBranch,
       baseBranch: target.base,
       action: "branch-off" as const,
     };

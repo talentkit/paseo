@@ -282,6 +282,7 @@ export interface AgentStreamViewProps {
   /** Bottom offset required for controls floating above that overlay. */
   bottomOverlayControlClearance?: number;
   toast?: ToastApi | null;
+  runningStatusLabel?: string;
   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
   onOpenWorkspaceDirectory?: (directoryPath: string) => void;
   readOnly?: boolean;
@@ -499,6 +500,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       bottomOverlayTailClearance = 0,
       bottomOverlayControlClearance,
       toast,
+      runningStatusLabel,
       onOpenWorkspaceFile,
       onOpenWorkspaceDirectory,
       readOnly = false,
@@ -1191,30 +1193,31 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         }),
       [client, pendingPermissionItems],
     );
-    const turnFooterNode = useMemo(
-      () =>
-        isTurnActive || bottomTurnFooterHost ? (
-          <TurnFooter
-            isRunning={isTurnActive}
-            inFlightTurnStartedAt={baseRenderModel.turnTiming.runningStartedAt}
-            host={bottomTurnFooterHost}
-            strategy={streamRenderStrategy}
-            supportsTimelineCursor={supportsAgentForkContextCursor}
-            onForkAssistantTurn={readOnly ? undefined : handleForkAssistantTurn}
-            onForkInFlightTurn={readOnly ? undefined : handleForkInFlightTurn}
-          />
-        ) : null,
-      [
-        handleForkAssistantTurn,
-        handleForkInFlightTurn,
-        readOnly,
-        isTurnActive,
-        baseRenderModel.turnTiming.runningStartedAt,
-        bottomTurnFooterHost,
-        streamRenderStrategy,
-        supportsAgentForkContextCursor,
-      ],
-    );
+    const turnFooterNode = useMemo(() => {
+      const isWorking = isTurnActive || Boolean(runningStatusLabel);
+      return isWorking || bottomTurnFooterHost ? (
+        <TurnFooter
+          isRunning={isWorking}
+          runningStatusLabel={runningStatusLabel}
+          inFlightTurnStartedAt={baseRenderModel.turnTiming.runningStartedAt}
+          host={bottomTurnFooterHost}
+          strategy={streamRenderStrategy}
+          supportsTimelineCursor={supportsAgentForkContextCursor}
+          onForkAssistantTurn={readOnly ? undefined : handleForkAssistantTurn}
+          onForkInFlightTurn={readOnly || !isTurnActive ? undefined : handleForkInFlightTurn}
+        />
+      ) : null;
+    }, [
+      handleForkAssistantTurn,
+      handleForkInFlightTurn,
+      readOnly,
+      isTurnActive,
+      runningStatusLabel,
+      baseRenderModel.turnTiming.runningStartedAt,
+      bottomTurnFooterHost,
+      streamRenderStrategy,
+      supportsAgentForkContextCursor,
+    ]);
     const renderModel = useMemo<AgentStreamRenderModel>(() => {
       return {
         ...baseRenderModel,
@@ -1555,6 +1558,7 @@ const STREAM_VIEW_SHALLOW_PROPS = [
   "bottomOverlayTailClearance",
   "bottomOverlayControlClearance",
   "toast",
+  "runningStatusLabel",
   "onOpenWorkspaceFile",
   "onOpenWorkspaceDirectory",
   "readOnly",

@@ -1303,7 +1303,12 @@ function createRecipient(
     async person(
       prompt: string,
       messageId: string,
-      outcome: { fail?: Error; started?: Promise<void>; sessionMode?: string } = {},
+      outcome: {
+        fail?: Error;
+        started?: Promise<void>;
+        sessionMode?: string;
+        disposition?: "turn_started" | "queued";
+      } = {},
     ) {
       const prompts: AgentPromptInput[] = [];
       const modes: Array<string | undefined> = [];
@@ -1326,7 +1331,7 @@ function createRecipient(
             recordReceived(joinedIds ?? [messageId]);
             running = true;
             return {
-              disposition: "turn_started" as const,
+              disposition: outcome.disposition ?? "turn_started",
               started: outcome.started ?? Promise.resolve(),
             };
           },

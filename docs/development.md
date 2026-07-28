@@ -27,6 +27,8 @@ In Paseo-managed worktrees, use the injected service environment rather than har
 
 Lifecycle commands (`worktree.setup`, `worktree.teardown`) run in `bash` on macOS/Linux and PowerShell `-NoProfile` on Windows. Use `node ./scripts/<name>.mjs` instead of POSIX syntax or `.sh` scripts.
 
+A new worktree keeps the `paseo.json` of its target ref. If that ref has none, Paseo copies an untracked or newly staged one from the source checkout, but never one committed only on the source's current branch, since its scripts may not exist on the target ref.
+
 `portScript` executes directly without a shell, so point it at a binary or shebang script rather than an inline command or pipeline.
 
 A `scripts` entry with `"type": "link"` and a `url` opens in the client's browser instead of running a process, so it also works against a remote daemon. `{workspacePath}` in the URL becomes the URL-encoded Paseo-owned worktree root, or the workspace directory for ordinary folders. Links appear in the header's **Open** menu.

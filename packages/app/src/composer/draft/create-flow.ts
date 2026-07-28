@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer } from "react";
+import { useCallback, useMemo, useReducer, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { AttachmentMetadata, ComposerAttachment } from "@/attachments/types";
 import {
@@ -94,6 +94,22 @@ interface CreateRequestContext {
   cwd: string;
 }
 
+async function runWithCreateLock<T>(input: {
+  lock: { current: boolean };
+  alreadyLoadingMessage: string;
+  run: () => Promise<T>;
+}): Promise<T> {
+  if (input.lock.current) {
+    throw new Error(input.alreadyLoadingMessage);
+  }
+  input.lock.current = true;
+  try {
+    return await input.run();
+  } finally {
+    input.lock.current = false;
+  }
+}
+
 interface UseDraftAgentCreateFlowOptions<TDraftAgent, TCreateResult> {
   draftId: string;
   getPendingServerId: () => string | null;
@@ -122,6 +138,7 @@ export function useDraftAgentCreateFlow<TDraftAgent, TCreateResult>({
   onCreateError,
 }: UseDraftAgentCreateFlowOptions<TDraftAgent, TCreateResult>) {
   const { t } = useTranslation();
+  const createInFlightRef = useRef(false);
   const [localMachine, dispatch] = useReducer(
     reducer<TDraftAgent>,
     initialAttempt,
@@ -252,62 +269,67 @@ export function useDraftAgentCreateFlow<TDraftAgent, TCreateResult>({
       ) {
         throw new Error(t("composer.errors.alreadyLoading"));
       }
+      return runWithCreateLock({
+        lock: createInFlightRef,
+        alreadyLoadingMessage: t("composer.errors.alreadyLoading"),
+        run: async () => {
+          // A new submission replaces the previous failure, including one held in the shared store.
+          dismissFormError();
+          const trimmedPrompt = text.trim();
+          const pendingServerId = getPendingServerId();
+          if (!pendingServerId) {
+            return rejectSubmission(t("composer.errors.noHostSelected"));
+          }
+          const supportsForgeSearch =
+            useSessionStore.getState().sessions[pendingServerId]?.serverInfo?.features
+              ?.forgeSearch === true;
+          const wirePayload = splitComposerAttachmentsForSubmit(attachments, {
+            format: resolveComposerAttachmentSubmitFormat({
+              supportsForgeAttachments: supportsForgeSearch,
+            }),
+          });
+          const images = wirePayload.images;
 
-      // A new submission replaces the previous failure, including one held in the shared store.
-      dismissFormError();
-      const trimmedPrompt = text.trim();
-      const pendingServerId = getPendingServerId();
-      if (!pendingServerId) {
-        return rejectSubmission(t("composer.errors.noHostSelected"));
-      }
-      const supportsForgeSearch =
-        useSessionStore.getState().sessions[pendingServerId]?.serverInfo?.features?.forgeSearch ===
-        true;
-      const wirePayload = splitComposerAttachmentsForSubmit(attachments, {
-        format: resolveComposerAttachmentSubmitFormat({
-          supportsForgeAttachments: supportsForgeSearch,
-        }),
+          const hasAttachmentContent = images.length > 0 || wirePayload.attachments.length > 0;
+          if (!trimmedPrompt && !hasAttachmentContent && !allowEmptyText) {
+            return rejectSubmission(t("composer.errors.initialPromptRequired"));
+          }
+
+          const validationError = validateBeforeSubmit?.({
+            text: trimmedPrompt,
+            attachments,
+            cwd,
+          });
+          if (validationError) {
+            return rejectSubmission(validationError);
+          }
+
+          const attempt: CreateAttempt = {
+            clientMessageId: `${draftId}:initial-message`,
+            text: trimmedPrompt,
+            timestamp: new Date(),
+            ...(images.length > 0 ? { images } : {}),
+            ...(wirePayload.attachments.length > 0 ? { attachments: wirePayload.attachments } : {}),
+          };
+
+          startCreateAttempt(attempt);
+          setPendingCreateAttempt({
+            draftId,
+            serverId: pendingServerId,
+            agentId: null,
+            clientMessageId: attempt.clientMessageId,
+            text: attempt.text,
+            timestamp: attempt.timestamp.getTime(),
+            ...(attempt.images && attempt.images.length > 0 ? { images: attempt.images } : {}),
+            ...(attempt.attachments && attempt.attachments.length > 0
+              ? { attachments: attempt.attachments }
+              : {}),
+          });
+
+          onCreateStart?.();
+          await runCreateAttempt({ attempt, cwd });
+        },
       });
-      const images = wirePayload.images;
-
-      const hasAttachmentContent = images.length > 0 || wirePayload.attachments.length > 0;
-      if (!trimmedPrompt && !hasAttachmentContent && !allowEmptyText) {
-        return rejectSubmission(t("composer.errors.initialPromptRequired"));
-      }
-
-      const validationError = validateBeforeSubmit?.({
-        text: trimmedPrompt,
-        attachments,
-        cwd,
-      });
-      if (validationError) {
-        return rejectSubmission(validationError);
-      }
-
-      const attempt: CreateAttempt = {
-        clientMessageId: `${draftId}:initial-message`,
-        text: trimmedPrompt,
-        timestamp: new Date(),
-        ...(images.length > 0 ? { images } : {}),
-        ...(wirePayload.attachments.length > 0 ? { attachments: wirePayload.attachments } : {}),
-      };
-
-      startCreateAttempt(attempt);
-      setPendingCreateAttempt({
-        draftId,
-        serverId: pendingServerId,
-        agentId: null,
-        clientMessageId: attempt.clientMessageId,
-        text: attempt.text,
-        timestamp: attempt.timestamp.getTime(),
-        ...(attempt.images && attempt.images.length > 0 ? { images: attempt.images } : {}),
-        ...(attempt.attachments && attempt.attachments.length > 0
-          ? { attachments: attempt.attachments }
-          : {}),
-      });
-
-      onCreateStart?.();
-      await runCreateAttempt({ attempt, cwd });
     },
     [
       allowEmptyText,
@@ -327,12 +349,18 @@ export function useDraftAgentCreateFlow<TDraftAgent, TCreateResult>({
 
   const continueCreateFromAttempt = useCallback(
     async ({ attempt, cwd }: { attempt: CreateAttempt; cwd: string }) => {
-      if (!isSubmitting) {
-        startCreateAttempt(attempt);
-      }
-      await runCreateAttempt({ attempt, cwd });
+      return runWithCreateLock({
+        lock: createInFlightRef,
+        alreadyLoadingMessage: t("composer.errors.alreadyLoading"),
+        run: async () => {
+          if (!isSubmitting) {
+            startCreateAttempt(attempt);
+          }
+          await runCreateAttempt({ attempt, cwd });
+        },
+      });
     },
-    [isSubmitting, runCreateAttempt, startCreateAttempt],
+    [isSubmitting, runCreateAttempt, startCreateAttempt, t],
   );
 
   return {

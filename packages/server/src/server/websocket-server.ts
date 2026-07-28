@@ -132,7 +132,6 @@ import {
 } from "./session.js";
 import type { HubRelationshipManagement } from "./hub/relationship-controller.js";
 import { WorkspaceSetupObservation } from "./workspace-setup-observation.js";
-import { WorkspaceSetupRuntime } from "./workspace-setup-runtime.js";
 import { WorkspaceArchiveOperations } from "./workspace-archive-operations.js";
 import type { WorkspaceArchiveFactory } from "./workspace-archive/index.js";
 import { terminalAttentionTitle, type TerminalAttentionReason } from "./terminal-attention.js";
@@ -206,6 +205,7 @@ import type { SpeechReadinessSnapshot, SpeechService } from "./speech/speech-run
 import type { VoiceCallerContext, VoiceSpeakHandler } from "./voice-types.js";
 import type { ClientPresenceState } from "./agent-attention-policy.js";
 import { createDaemonScopeResolver } from "./session/daemon-scope-resolver.js";
+import { WorkspaceSetupReadiness } from "./workspace-setup-readiness.js";
 import {
   buildAgentAttentionNotificationPayload,
   findLatestPermissionRequest,
@@ -1036,7 +1036,7 @@ export class VoiceAssistantWebSocketServer {
   private readonly voiceSpeakHandlers = new Map<string, VoiceSpeakHandler>();
   private readonly voiceCallerContexts = new Map<string, VoiceCallerContext>();
   private readonly workspaceSetupObservation = new WorkspaceSetupObservation();
-  private readonly workspaceSetupRuntime: WorkspaceSetupRuntime;
+  private readonly workspaceSetupReadiness: WorkspaceSetupReadiness;
   // One lane per workspace and per checkout across the daemon, so archive, undo, and restore
   // from any client or background caller coordinate through one boundary.
   private readonly workspaceArchiveOperations: WorkspaceArchiveOperations;
@@ -1134,7 +1134,7 @@ export class VoiceAssistantWebSocketServer {
     daemonRuntimeConfig?: DaemonRuntimeConfig,
     browserToolsBroker?: BrowserToolsBroker | null,
     hubRelationships?: HubRelationshipManagement | null,
-    workspaceSetupRuntime: WorkspaceSetupRuntime = new WorkspaceSetupRuntime(),
+    workspaceSetupReadiness?: WorkspaceSetupReadiness,
     pluginRuntime?: WebSocketServerPluginRuntime,
     orchestrationSkills?: SessionOptions["orchestrationSkills"],
     workspaceLabelService?: WorkspaceLabelService,
@@ -1149,7 +1149,6 @@ export class VoiceAssistantWebSocketServer {
     this.logger = logger.child({ module: "websocket-server" });
     this.workspaceFileObserver = wsConfig.workspaceFileObserver;
     this.projectConfigStore = wsConfig.projectConfigStore;
-    this.workspaceSetupRuntime = workspaceSetupRuntime;
     this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
     this.advertiseDaemonStatusRpc = wsConfig.daemonStatusRpc !== false;
     this.advertiseRelayConfig = wsConfig.relayConfig !== false;
@@ -1167,6 +1166,7 @@ export class VoiceAssistantWebSocketServer {
     this.pluginRuntime = pluginRuntime;
     this.tunnelManager = tunnelManager ?? null;
     this.orchestrationSkills = orchestrationSkills;
+    this.workspaceSetupReadiness = workspaceSetupReadiness ?? new WorkspaceSetupReadiness();
     this.agentManager = agentManager;
     this.agentStorage = agentStorage;
     this.agentMessages = createAgentMessageDelivery({
@@ -2590,7 +2590,7 @@ export class VoiceAssistantWebSocketServer {
       hubRelationships: options.hubRelationships,
       scriptRuntimeStore: this.scriptRuntimeStore ?? undefined,
       workspaceSetupObservation: this.workspaceSetupObservation,
-      workspaceSetupRuntime: this.workspaceSetupRuntime,
+      workspaceSetupReadiness: this.workspaceSetupReadiness,
       workspaceArchiveOperations: this.workspaceArchiveOperations,
       createWorkspaceArchive: this.createWorkspaceArchive,
       onBranchChanged: this.onBranchChanged ?? undefined,

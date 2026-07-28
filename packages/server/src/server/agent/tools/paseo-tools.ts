@@ -2575,6 +2575,18 @@ function createToolCatalog(
       if (dispatch.disposition === "queued" || dispatch.disposition === "dispatched") {
         return formatReceiptResponse(dispatch.receipt);
       }
+      if (dispatch.disposition === "setup_pending") {
+        return {
+          content: [],
+          structuredContent: ensureValidJson({
+            success: true,
+            deliveryStatus: "queued",
+            status: agentManager.getAgent(agentId)?.lifecycle ?? "idle",
+            subscribed,
+            guidance: "The prompt starts when the workspace setup finishes.",
+          }),
+        };
+      }
       const { disposition } = dispatch;
       if (dispatch.disposition === "turn_started") {
         await waitForAgentRunStartWithTimeout(agentManager, agentId, dispatch.started);
