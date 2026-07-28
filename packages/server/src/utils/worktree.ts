@@ -538,7 +538,12 @@ export function processCarriageReturns(text: string): string {
 
 async function execSetupCommand(
   command: string,
-  options: { cwd: string; env: NodeJS.ProcessEnv; wrap: PreparedWorktreeLifecycleCommand["wrap"] },
+  options: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    wrap: PreparedWorktreeLifecycleCommand["wrap"];
+    signal?: AbortSignal;
+  },
 ): Promise<WorktreeSetupCommandResult> {
   const startedAt = Date.now();
   const shellInvocation = lifecycleCommandInvocation(command, options.wrap);
@@ -548,6 +553,7 @@ async function execSetupCommand(
       cwd: options.cwd,
       env: options.env,
       shell: false,
+      signal: options.signal,
     });
     return {
       command,
@@ -669,6 +675,8 @@ async function execSetupCommandStreamed(options: {
     }
 
     function abort(): void {
+      const reason = options.signal?.reason;
+      emitOutput("stderr", reason instanceof Error ? reason.message : "Workspace setup canceled");
       termination ??= terminateWithTreeKill(child, {
         gracefulTimeoutMs: 1000,
         forceTimeoutMs: 1000,
@@ -680,7 +688,6 @@ async function execSetupCommandStreamed(options: {
     } else {
       options.signal?.addEventListener("abort", abort, { once: true });
     }
-
     child.stdout?.on("data", (chunk: Buffer | string) => {
       emitOutput("stdout", chunk.toString());
     });
@@ -828,6 +835,7 @@ export async function runWorktreeSetupCommands(options: {
           cwd: options.worktreePath,
           env: setupEnv,
           wrap: prepared.wrap,
+          signal: options.signal,
         });
     results.push(result);
 
@@ -975,10 +983,25 @@ export async function seedPaseoConfigFile(options: {
 }): Promise<void> {
   const sourceConfigPath = join(options.sourceCwd, "paseo.json");
   const targetConfigPath = join(options.targetCwd, "paseo.json");
+  if (await isPaseoConfigCommittedAtHead(options.sourceCwd)) {
+    return;
+  }
   await copyFile(sourceConfigPath, targetConfigPath, fsConstants.COPYFILE_EXCL).catch((error) => {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== "EEXIST" && code !== "ENOENT") throw error;
   });
+}
+
+async function isPaseoConfigCommittedAtHead(sourceCwd: string): Promise<boolean> {
+  try {
+    await runGitCommand(["cat-file", "-e", "HEAD:paseo.json"], {
+      cwd: sourceCwd,
+      envOverlay: READ_ONLY_GIT_ENV,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

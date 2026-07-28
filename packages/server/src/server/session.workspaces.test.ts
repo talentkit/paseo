@@ -1,5 +1,6 @@
 import { AgentDirectory } from "./agent/directory.js";
 import { buildStoredAgentPayload } from "./agent/agent-projections.js";
+import { WorkspaceSetupReadiness } from "./workspace-setup-readiness.js";
 import {
   createWorkspaceRuntimeStore,
   type WorkspaceRuntimeStore,
@@ -536,11 +537,14 @@ class CreateAgentTestClient implements AgentClient {
   readonly provider = "codex";
   readonly capabilities = CREATE_AGENT_TEST_CAPABILITIES;
 
+  constructor(private readonly onCreateSession?: () => void) {}
+
   async createSession(
     config: AgentSessionConfig,
     _launchContext?: AgentLaunchContext,
     _options?: AgentCreateSessionOptions,
   ): Promise<AgentSession> {
+    this.onCreateSession?.();
     return new CreateAgentTestSession(config);
   }
 
@@ -572,6 +576,7 @@ function createSessionForWorkspaceTests(
     onMessage?: (message: SessionOutboundMessage) => void;
     onMessageToSource?: SessionOptions["onMessageToSource"];
     onWorkspaceRecovered?: SessionOptions["onWorkspaceRecovered"];
+    workspaceSetupReadiness?: WorkspaceSetupReadiness;
     workspaceRuntimeStore?: WorkspaceRuntimeStore;
     workspaceGitService?: ReturnType<typeof createNoopWorkspaceGitService>;
     terminalManager?: TerminalManager | null;
@@ -656,6 +661,7 @@ function createSessionForWorkspaceTests(
 
   const session = asTestSession(
     new Session({
+      workspaceSetupReadiness: options.workspaceSetupReadiness,
       workspaceRuntimeStore: options.workspaceRuntimeStore ?? createWorkspaceRuntimeStore(),
       messageReceipts: createMessageReceiptsStub(),
       agentMessages: createAgentMessageDeliveryStub(),
@@ -954,7 +960,7 @@ test("client heartbeat clears attention for the focused terminal", async () => {
   });
 });
 
-test("create_agent_request keeps requested child cwd when grouped under an existing parent workspace", async () => {
+test("create_agent_request deduplicates client message retries and keeps the requested child cwd", async () => {
   const workdir = mkdtempSync(path.join(tmpdir(), "paseo-create-agent-cwd-"));
   try {
     const parent = path.join(workdir, "parent");
@@ -970,8 +976,9 @@ test("create_agent_request keeps requested child cwd when grouped under an exist
       error: vi.fn(),
     };
     const agentStorage = new AgentStorage(path.join(workdir, "agents"), asSessionLogger(logger));
+    const createSession = vi.fn();
     const agentManager = new AgentManager({
-      clients: { codex: new CreateAgentTestClient() },
+      clients: { codex: new CreateAgentTestClient(createSession) },
       registry: agentStorage,
       logger: asSessionLogger(logger),
       idFactory: () => "00000000-0000-4000-8000-000000000551",
@@ -1067,14 +1074,21 @@ test("create_agent_request keeps requested child cwd when grouped under an exist
         terminalManager: null,
       }),
     );
-    await session.handleMessage({
+    const request = {
       type: "create_agent_request",
       requestId: "req-create-child",
       config: { provider: "codex", cwd: child },
       attachments: [],
-    });
+      clientMessageId: "msg-create-child",
+    } as const;
+    await Promise.all([
+      session.handleMessage(request),
+      session.handleMessage({ ...request, requestId: "req-create-child-retry" }),
+    ]);
 
     const [createdAgent] = agentManager.listAgents();
+    expect(agentManager.listAgents()).toHaveLength(1);
+    expect(createSession).toHaveBeenCalledTimes(1);
     expect(createdAgent?.cwd).toBe(child);
     const createdWorkspace = await workspaceRegistry.get(createdAgent!.workspaceId!);
     expect(createdWorkspace).not.toBeNull();
@@ -1093,10 +1107,20 @@ test("create_agent_request keeps requested child cwd when grouped under an exist
       projectKey: createdWorkspace!.projectId,
       checkout: { cwd: child },
     });
-    expect(findByType(emitted, "status")?.payload).toMatchObject({
-      status: "agent_created",
-      agent: { cwd: child },
-    });
+    expect(filterByType(emitted, "status").map((message) => message.payload)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: "agent_created",
+          requestId: "req-create-child",
+          agent: expect.objectContaining({ cwd: child }),
+        }),
+        expect.objectContaining({
+          status: "agent_created",
+          requestId: "req-create-child-retry",
+          agent: expect.objectContaining({ cwd: child }),
+        }),
+      ]),
+    );
   } finally {
     rmSync(workdir, { recursive: true, force: true });
   }
@@ -9445,17 +9469,30 @@ test("failed local create_agent_request does not schedule workspace title genera
     await session.handleMessage({
       type: "create_agent_request",
       requestId: "req-failed-local-title",
-      workspaceId: "ws-repo-running",
+      workspaceId: "ws-missing",
       config: { provider: "codex", cwd: REPO_CWD },
       initialPrompt: "This create will fail before an agent exists",
       attachments: [],
+      clientMessageId: "msg-retry-failed-create",
+    });
+    await session.handleMessage({
+      type: "create_agent_request",
+      requestId: "req-retried-local-title",
+      workspaceId: "ws-repo-running",
+      config: { provider: "codex", cwd: REPO_CWD },
+      initialPrompt: "Retry the failed create",
+      attachments: [],
+      clientMessageId: "msg-retry-failed-create",
     });
     await vi.runAllTimersAsync();
 
-    expect(findByType(emitted, "status")?.payload).toMatchObject({
-      status: "agent_create_failed",
-      requestId: "req-failed-local-title",
-    });
+    const failures = filterByType(emitted, "status").filter(
+      (message) => message.payload.status === "agent_create_failed",
+    );
+    expect(failures).toHaveLength(2);
+    expect(failures[0]?.payload).toMatchObject({ requestId: "req-failed-local-title" });
+    expect(failures[1]?.payload).toMatchObject({ requestId: "req-retried-local-title" });
+    expect(failures[1]?.payload.error).not.toBe(failures[0]?.payload.error);
     expect(generateCalls).toBe(0);
   } finally {
     vi.useRealTimers();
@@ -10005,7 +10042,7 @@ test("workspace.create.request reports an archived explicit project", async () =
   });
 });
 
-test.each(["failed", "blocked"] as const)(
+test.each(["running", "failed", "blocked"] as const)(
   "workspace setup %s catches up from an existing directory cursor after releasing observation",
   async (status) => {
     const emitted: SessionOutboundMessage[] = [];
@@ -11175,3 +11212,59 @@ test("fetch_workspaces_request pre-filters without building unrelated descriptor
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test.each(["pending", "failed"] as const)(
+  "restored %s setup remains visible through directory and scoped observation",
+  async (status) => {
+    const emitted: SessionOutboundMessage[] = [];
+    const readiness = new WorkspaceSetupReadiness();
+    readiness.restoreInterrupted(
+      "ws-repo-running",
+      REPO_CWD,
+      "main",
+      "Workspace setup was interrupted by a daemon restart",
+    );
+    const session = createSessionForWorkspaceTests({
+      workspaceSetupReadiness: readiness,
+      onMessage: (message) => emitted.push(message),
+    });
+    const originalGet = session.workspaceRegistry.get.bind(session.workspaceRegistry);
+    session.workspaceRegistry.get = async (id) => {
+      const workspace = await originalGet(id);
+      return workspace ? { ...workspace, setupStatus: status, setupError: "interrupted" } : null;
+    };
+    session.workspaceRegistry.listActive = async () => [
+      (await session.workspaceRegistry.get("ws-repo-running"))!,
+    ];
+    const source = {};
+    session.updateClientCapabilities(
+      { [CLIENT_CAPS.ownedSubscriptions]: true, [CLIENT_CAPS.workspaceSetupObservation]: true },
+      source,
+    );
+    await session.handleMessage(
+      { type: "fetch_workspaces_request", requestId: "restored-directory", subscribe: {} },
+      source,
+    );
+    expect(findByType(emitted, "fetch_workspaces_response")?.payload.entries).toEqual([
+      expect.objectContaining({
+        id: "ws-repo-running",
+        setupStatus: status === "pending" ? "running" : "failed",
+      }),
+    ]);
+    expect(filterByType(emitted, "workspace_setup_progress")).toEqual([]);
+    await session.handleMessage(
+      {
+        type: "workspace.setup.subscribe.request",
+        requestId: "restored-setup",
+        workspaceId: "ws-repo-running",
+      },
+      source,
+    );
+    expect(
+      findByType(emitted, "workspace.setup.subscribe.response")?.payload.snapshot,
+    ).toMatchObject({
+      status: "failed",
+      error: "Workspace setup was interrupted by a daemon restart",
+    });
+  },
+);

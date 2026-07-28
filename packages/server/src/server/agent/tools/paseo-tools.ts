@@ -2212,7 +2212,7 @@ function createToolCatalog(
       });
 
       // Return once the provider has accepted the turn, so the status reports it running.
-      if (dispatch.disposition === "queued") {
+      if ("receipt" in dispatch) {
         return formatQueuedResponse(dispatch.receipt);
       }
       const { disposition } = dispatch;

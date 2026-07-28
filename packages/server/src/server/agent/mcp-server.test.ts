@@ -88,6 +88,7 @@ import type { DaemonConfigStore } from "../daemon-config-store.js";
 import type { BrowserToolsBroker, BrowserToolsExecuteInput } from "../browser-tools/broker.js";
 import type { BrowserToolsResponsePayload } from "../browser-tools/errors.js";
 import { createWorkspaceProvisioningService } from "../session/workspace-provisioning/workspace-provisioning-service.js";
+import { WorkspaceSetupReadiness } from "../workspace-setup-readiness.js";
 
 const REPO_CWD = resolvePath("/tmp/repo");
 const TARGET_CWD = resolvePath("/tmp/target");
@@ -852,6 +853,7 @@ function createPaseoWorktreeForMcpTest(options: {
     emitWorkspaceUpdateForCwd: async (cwd) => {
       const workspace = Array.from(workspaces.values()).find((record) => record.cwd === cwd);
       options.broadcasts.push(z.string().parse(workspace?.workspaceId));
+      options.onWorkspaceNameApplied?.();
     },
     emitWorkspaceUpdateForWorkspaceId: async (workspaceId) => {
       options.broadcasts.push(workspaceId);
@@ -876,6 +878,9 @@ function createPaseoWorktreeForMcpTest(options: {
         warmWorkspaceGitData: async () => {},
         autoNameWorkspaceBranchForFirstAgent: (autoNameInput) =>
           workspaceAutoName.scheduleForWorktree(autoNameInput),
+        generateWorkspaceNameForFirstAgent: (nameInput) =>
+          workspaceAutoName.generateForWorktreeCreation(nameInput),
+        workspaceSetupReadiness: new WorkspaceSetupReadiness(),
         emitWorkspaceUpdateForWorkspaceId: async (workspaceId) => {
           options.broadcasts.push(workspaceId);
         },
@@ -4066,6 +4071,50 @@ class HeldTurnAgentClient implements AgentClient {
 }
 
 describe("send_agent_prompt MCP tool", () => {
+  it("acknowledges a top-level prompt during workspace setup without a delivery receipt", async () => {
+    const workdir = await mkdtemp(join(tmpdir(), "mcp-send-setup-"));
+    const storage = new AgentStorage(join(workdir, "agents"), logger);
+    const client = new HeldTurnAgentClient("codex", true);
+    const readiness = new WorkspaceSetupReadiness();
+    const manager = new AgentManager({
+      clients: { codex: client },
+      registry: storage,
+      workspaceSetupReadiness: readiness,
+      logger,
+    });
+    let finishSetup!: () => void;
+    const setup = new Promise<void>((resolve) => {
+      finishSetup = resolve;
+    });
+    await readiness.start("wks_setup", existingCwd, () => setup);
+    try {
+      const agent = await manager.createAgent({ provider: "codex", cwd: existingCwd }, undefined, {
+        workspaceId: "wks_setup",
+      });
+      const server = await createAgentMcpServer({
+        agentManager: manager,
+        agentStorage: storage,
+        providerSnapshotManager: createOpenCodeManager().manager,
+        logger,
+      });
+      const response = await invokeToolWithParsedInput(
+        registeredTool(server, "send_agent_prompt"),
+        {
+          agentId: agent.id,
+          prompt: "Start after setup",
+          notifyOnFinish: false,
+        },
+      );
+      expect(response.structuredContent).toMatchObject({ success: true, disposition: "queued" });
+      expect(client.sessions[0]!.prompts).toEqual([]);
+      finishSetup();
+      await vi.waitFor(() => expect(client.sessions[0]!.prompts).toHaveLength(1));
+    } finally {
+      finishSetup();
+      await removeAgentStateDir(manager, storage, workdir);
+    }
+  });
+
   it.each([
     {
       agentScoped: true,
