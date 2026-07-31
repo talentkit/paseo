@@ -82,9 +82,15 @@ function resolveAutoSubmitConfig(
 function resolveDraftModeIdOverride(input: {
   autoSubmitConfig: AutoSubmitConfig | null;
   effectiveModeId: string;
+  modeOptions: readonly { id: string; disabledReason?: string }[];
 }): { modeId: string } | Record<string, never> {
   const { autoSubmitConfig, effectiveModeId } = input;
-  if (autoSubmitConfig?.modeId) {
+  if (
+    autoSubmitConfig?.modeId &&
+    input.modeOptions.some(
+      (mode) => mode.id === autoSubmitConfig.modeId && mode.disabledReason === undefined,
+    )
+  ) {
     return { modeId: autoSubmitConfig.modeId };
   }
   if (effectiveModeId !== "") {
@@ -96,9 +102,16 @@ function resolveDraftModeIdOverride(input: {
 function resolveDraftModeId(input: {
   autoSubmitConfig: AutoSubmitConfig | null;
   effectiveModeId: string;
+  modeOptions: readonly { id: string; disabledReason?: string }[];
 }): string | null {
   const { autoSubmitConfig, effectiveModeId } = input;
-  if (autoSubmitConfig?.modeId !== undefined) {
+  if (
+    autoSubmitConfig?.modeId !== undefined &&
+    (autoSubmitConfig.modeId === null ||
+      input.modeOptions.some(
+        (mode) => mode.id === autoSubmitConfig.modeId && mode.disabledReason === undefined,
+      ))
+  ) {
     return autoSubmitConfig.modeId;
   }
   if (effectiveModeId !== "") {
@@ -113,6 +126,7 @@ function resolveDraftCreateConfig(input: {
   autoSubmitConfig: AutoSubmitConfig | null;
   composerState: {
     effectiveModeId: string;
+    modeOptions: readonly { id: string; disabledReason?: string }[];
     effectiveModelId: string | null;
     effectiveThinkingOptionId: string | null;
     selectedSystemPrompt: string;
@@ -123,6 +137,7 @@ function resolveDraftCreateConfig(input: {
   const modeIdOverride = resolveDraftModeIdOverride({
     autoSubmitConfig,
     effectiveModeId: composerState.effectiveModeId,
+    modeOptions: composerState.modeOptions,
   });
   return buildWorkspaceDraftAgentConfig({
     provider,
@@ -151,6 +166,7 @@ async function submitDraftCreateRequest(input: {
   composerState: {
     selectedProvider: string | null;
     effectiveModeId: string;
+    modeOptions: readonly { id: string; disabledReason?: string }[];
     effectiveModelId: string | null;
     effectiveThinkingOptionId: string | null;
     selectedSystemPrompt: string;
@@ -223,6 +239,7 @@ function buildDraftAgentSnapshot(input: {
     effectiveModelId: string | null;
     effectiveThinkingOptionId: string | null;
     effectiveModeId: string;
+    modeOptions: readonly { id: string; disabledReason?: string }[];
     selectedProvider: string | null;
     agentControls: { optionControls?: ComposerOptionControls };
   };
@@ -237,6 +254,7 @@ function buildDraftAgentSnapshot(input: {
   const modeId = resolveDraftModeId({
     autoSubmitConfig,
     effectiveModeId: composerState.effectiveModeId,
+    modeOptions: composerState.modeOptions,
   });
   const provider = autoSubmitConfig?.provider ?? composerState.selectedProvider;
   if (!provider) {

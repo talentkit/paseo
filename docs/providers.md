@@ -28,6 +28,8 @@ Some providers cancel a whole session, not one turn. A cancel still in flight th
 
 Never refuse an agent because its provider cannot take the tool policy. `AgentManager` answers the permission requests. A native hint to the provider only adds approvals. Narrowing what the provider offers belongs to `providerOptions`.
 
+Claude Code refuses `--dangerously-skip-permissions` and the SDK's `--allow-dangerously-skip-permissions` when the daemon runs as UID 0, so the Claude provider omits both and marks bypass with a `disabledReason`. Set `disabledReason` on a mode the host cannot run instead of hiding it: clients show why, and the daemon rejects it from every path that sets a mode.
+
 ## Catalog
 
 - A draft metadata lookup must not create a provider session. It shows up as an empty session in import history.

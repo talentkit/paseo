@@ -11,6 +11,11 @@ import { ClaudeRuntimeSafety } from "./runtime-safety.js";
 import type { ProviderOptions } from "@getpaseo/protocol/agent-types";
 import { applyProviderOptionsPatch } from "../../option-controls.js";
 import { assertChangesAreLive, validateProviderOptions } from "../../provider-options.js";
+import {
+  applyClaudeRuntimeModeAvailability,
+  CLAUDE_ROOT_BYPASS_DISABLED_REASON,
+  isRunningAsRoot,
+} from "./permissions.js";
 import type { ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -544,6 +549,18 @@ const DEFAULT_MODES: AgentMode[] = [
 ];
 
 const VALID_CLAUDE_MODES = new Set(DEFAULT_MODES.map((mode) => mode.id));
+function modesForRuntime(runningAsRoot: boolean): AgentMode[] {
+  return applyClaudeRuntimeModeAvailability(DEFAULT_MODES, runningAsRoot);
+}
+
+function permissionBypassOptions(
+  runningAsRoot: boolean,
+): Partial<Pick<ClaudeOptions, "allowDangerouslySkipPermissions">> {
+  if (runningAsRoot) {
+    return {};
+  }
+  return { allowDangerouslySkipPermissions: true };
+}
 
 function assertValidClaudeMode(modeId: string): void {
   if (!VALID_CLAUDE_MODES.has(modeId)) {
@@ -644,6 +661,7 @@ interface ClaudeAgentClientOptions {
   /** Where update checks learn the newest release; defaults to Claude Code's release channel. */
   lookupLatestRelease?: LatestReleaseLookup;
   rewindSdk?: ClaudeRewindSdk;
+  runningAsRoot?: boolean;
 }
 
 type ClaudeImportDescriptorResult =
@@ -671,6 +689,7 @@ interface ClaudeAgentSessionOptions {
   resolveMcpServersLaunchVersion: (launch: ClaudeLaunchVersionProbe) => Promise<string | undefined>;
   catalog: ClaudeCatalogAccess;
   rewindSdk?: ClaudeRewindSdk;
+  runningAsRoot: boolean;
 }
 
 type ClaudeThinkingOption =
@@ -1946,6 +1965,7 @@ export class ClaudeAgentClient implements AgentClient {
     sizeCalculation: (descriptor, key) =>
       128 + 2 * (JSON.stringify(descriptor).length + key.length),
   });
+  private readonly runningAsRoot: boolean;
 
   constructor(options: ClaudeAgentClientOptions) {
     this.discoverModels = options.discoverModels ?? discoverClaudeModels;
@@ -1970,6 +1990,7 @@ export class ClaudeAgentClient implements AgentClient {
           configDir: claudeConfigDir(this.buildProviderEnv()),
         }));
     this.rewindSdk = options.rewindSdk ?? realClaudeRewindSdk;
+    this.runningAsRoot = options.runningAsRoot ?? isRunningAsRoot();
   }
 
   private readonly catalogAccess: ClaudeCatalogAccess = {
@@ -2011,6 +2032,7 @@ export class ClaudeAgentClient implements AgentClient {
       resolveMcpServersLaunchVersion: (launch) => this.resolveMcpServersLaunchVersion(launch),
       catalog: this.catalogAccess,
       rewindSdk: this.rewindSdk,
+      runningAsRoot: this.runningAsRoot,
     });
   }
 
@@ -2043,6 +2065,7 @@ export class ClaudeAgentClient implements AgentClient {
       resolveMcpServersLaunchVersion: (launch) => this.resolveMcpServersLaunchVersion(launch),
       catalog: this.catalogAccess,
       rewindSdk: this.rewindSdk,
+      runningAsRoot: this.runningAsRoot,
     });
     try {
       await session.ensureHistoryReady();
@@ -2147,7 +2170,7 @@ export class ClaudeAgentClient implements AgentClient {
     }
     return {
       models: resolvedCatalog.models,
-      modes: DEFAULT_MODES,
+      modes: applyClaudeRuntimeModeAvailability(DEFAULT_MODES, this.runningAsRoot),
       defaultModeId: claudeDefaultMode(env),
       ...(incomplete ? { incomplete } : {}),
       onPublished: publish,
@@ -2831,6 +2854,7 @@ class ClaudeAgentSession implements AgentSession {
   private readonly independentUltracode: boolean;
   private readonly resolveMcpServersLaunchVersion: ClaudeAgentSessionOptions["resolveMcpServersLaunchVersion"];
   private readonly catalog: ClaudeCatalogAccess;
+  private readonly runningAsRoot: boolean;
   private query: Query | null = null;
   private activePaseoMcpServer: McpServer | null = null;
   private warnedSkippedExternalMcpKey: string | null = null;
@@ -2846,7 +2870,7 @@ class ClaudeAgentSession implements AgentSession {
   private persistence: AgentPersistenceHandle | null;
   private currentMode: PermissionMode;
   private planResumeMode: PermissionMode | null = null;
-  private availableModes: AgentMode[] = DEFAULT_MODES;
+  private availableModes: AgentMode[];
   private toolUseCache = new Map<string, ToolUseCacheEntry>();
   private toolUseIndexToId = new Map<number, string>();
   private toolUseInputBuffers = new Map<string, string>();
@@ -2964,6 +2988,8 @@ class ClaudeAgentSession implements AgentSession {
     this.resolveMcpServersLaunchVersion = options.resolveMcpServersLaunchVersion;
     this.catalog = options.catalog;
     this.rewindSdk = options.rewindSdk ?? realClaudeRewindSdk;
+    this.runningAsRoot = options.runningAsRoot;
+    this.availableModes = modesForRuntime(this.runningAsRoot);
     this.contextUsage = new ClaudeContextUsageState(
       this.catalog.resolveCapabilities(this.config.model).contextWindowMaxTokens,
     );
@@ -2990,7 +3016,9 @@ class ClaudeAgentSession implements AgentSession {
       this.invalidModeId = config.modeId;
     }
 
-    this.currentMode = isPermissionMode(config.modeId) ? config.modeId : "default";
+    const configuredMode = isPermissionMode(config.modeId) ? config.modeId : "default";
+    this.currentMode =
+      this.runningAsRoot && configuredMode === "bypassPermissions" ? "default" : configuredMode;
     if (this.currentMode !== "plan") {
       this.planResumeMode = this.currentMode;
     }
@@ -3313,6 +3341,10 @@ class ClaudeAgentSession implements AgentSession {
 
   async setMode(modeId: string): Promise<void> {
     assertValidClaudeMode(modeId);
+
+    if (this.runningAsRoot && modeId === "bypassPermissions") {
+      throw new Error(CLAUDE_ROOT_BYPASS_DISABLED_REASON);
+    }
 
     const normalized = isPermissionMode(modeId) ? modeId : "default";
     const previousMode = this.currentMode;
@@ -4760,9 +4792,8 @@ class ClaudeAgentSession implements AgentSession {
       includePartialMessages: true,
       permissionMode,
       // Dynamic mode switching can recreate the underlying Claude query. Keep the
-      // bypass launch capability available so later setPermissionMode("bypassPermissions")
-      // calls do not fail after a model/thinking/rewind-driven restart.
-      allowDangerouslySkipPermissions: true,
+      // bypass launch capability available unless Claude Code forbids the flag for root.
+      ...permissionBypassOptions(this.runningAsRoot),
       agents: this.defaults?.agents,
       canUseTool: this.handlePermissionRequest,
       pathToClaudeCodeExecutable: claudeBinary,
@@ -6378,7 +6409,7 @@ class ClaudeAgentSession implements AgentSession {
       threadStartedSessionId = newSessionId;
       notice = this.createClaudeSessionChangedNotice(existingSessionId, newSessionId);
     }
-    this.availableModes = DEFAULT_MODES;
+    this.availableModes = modesForRuntime(this.runningAsRoot);
     this.observePermissionMode(message.permissionMode);
     this.persistence = null;
     if (message.model) {
@@ -6408,11 +6439,12 @@ class ClaudeAgentSession implements AgentSession {
 
   /** Records a mode Claude Code reports, returning whether it differs from the current one. */
   private observePermissionMode(mode: PermissionMode): boolean {
-    const changed = this.currentMode !== mode;
-    this.currentMode = mode;
-    this.config.modeId = mode;
-    if (mode !== "plan") {
-      this.planResumeMode = mode;
+    const observedMode = this.runningAsRoot && mode === "bypassPermissions" ? "default" : mode;
+    const changed = this.currentMode !== observedMode;
+    this.currentMode = observedMode;
+    this.config.modeId = observedMode;
+    if (observedMode !== "plan") {
+      this.planResumeMode = observedMode;
     }
     if (changed) {
       this.cachedRuntimeInfo = null;
