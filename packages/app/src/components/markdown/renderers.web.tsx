@@ -18,7 +18,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { buildInternalLinkRoute } from "@getpaseo/protocol/internal-link";
 import { classifyLink } from "@getpaseo/protocol/link-classification";
 import { isExternalHref, parseFileProtocolUrl } from "@/assistant-file-links/parse";
-import { useFileLink } from "@/assistant-file-links";
+import { useAssistantFileLinkActions, useFileLink } from "@/assistant-file-links";
 import {
   MARKDOWN_COPY_LINK_TITLE_ATTRIBUTE,
   MARKDOWN_COPY_RECOGNIZED_LINK_ATTRIBUTE,
@@ -181,7 +181,7 @@ function InteractiveWebLink({ link, anchorProps, plainText, children }: LinkRend
   const forgeShorthand = useForgeShorthand();
   // A forge reference like `#12` carries its web URL so hover, copy and new-tab opens work.
   const forgeUrl = link.sourceType === "text" ? forgeShorthand?.resolve(link.url) : null;
-  const { tooltipPath, onHoverIn } = useFileLink(
+  const { tooltipPath, onHoverIn, onOpenInPreferredTarget } = useFileLink(
     forgeUrl ? markdownLinkSource(forgeUrl) : markdownLinkSource(link.url, link.sourceType),
   );
   const rawDestination = forgeUrl ?? anchorProps.href;
@@ -200,6 +200,8 @@ function InteractiveWebLink({ link, anchorProps, plainText, children }: LinkRend
   );
   const hasTooltipContent =
     !tooltipState.skipTooltip && (tooltipState.title !== null || tooltipState.destination !== null);
+  const source = markdownLinkSource(link.url, link.sourceType);
+  const actions = useAssistantFileLinkActions();
   const [hovered, setHovered] = useState(false);
   const handleMouseEnter = useCallback(() => setHovered(true), []);
   const handleMouseLeave = useCallback(() => setHovered(false), []);
@@ -231,6 +233,16 @@ function InteractiveWebLink({ link, anchorProps, plainText, children }: LinkRend
     event.preventDefault();
     event.stopPropagation();
   });
+  const handleClickCapture = useCallback(
+    (event: MouseEvent<HTMLAnchorElement>) => {
+      if ((event.ctrlKey || event.metaKey) && actions.canResolveFile(source)) {
+        event.preventDefault();
+        event.stopPropagation();
+        onOpenInPreferredTarget();
+      }
+    },
+    [actions, source, onOpenInPreferredTarget],
+  );
   if (resolvedHref === undefined) {
     return <span style={anchorStyle}>{children}</span>;
   }
@@ -239,6 +251,7 @@ function InteractiveWebLink({ link, anchorProps, plainText, children }: LinkRend
       {...copyAnchorProps}
       href={resolvedHref}
       style={anchorStyle}
+      onClickCapture={handleClickCapture}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onContextMenu={handleContextMenu}

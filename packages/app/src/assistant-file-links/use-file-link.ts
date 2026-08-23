@@ -25,11 +25,12 @@ export interface UseFileLinkResult {
   tooltipPath: string | null;
   onHoverIn: () => void;
   onPress: () => void;
-  open: (source: AssistantFileLinkSource, disposition: OpenFileDisposition) => void;
+  onOpenInPreferredTarget: () => void;
+  open: (source: AssistantFileLinkSource, disposition: AssistantFileLinkDisposition) => void;
 }
 
 export interface AssistantFileLinkActions {
-  open(source: AssistantFileLinkSource, disposition: OpenFileDisposition): void;
+  open(source: AssistantFileLinkSource, disposition: AssistantFileLinkDisposition): void;
   canOpen(source: AssistantFileLinkSource): boolean;
   canResolveFile(source: AssistantFileLinkSource): boolean;
   /** What a link names, for offering actions on it. Null when Paseo does nothing with it. */
@@ -67,6 +68,8 @@ type AssistantFileLinkQueryKey = readonly [
   string | null,
   AssistantFileLinkLookupKey | null,
 ];
+
+type AssistantFileLinkDisposition = OpenFileDisposition | "preferred-target";
 
 const DISABLED_QUERY_KEY = ["assistantFileLink", null, null, null] as const;
 
@@ -119,7 +122,7 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
   });
 
   const open = useStableEvent(
-    (nextSource: AssistantFileLinkSource, disposition: OpenFileDisposition) => {
+    (nextSource: AssistantFileLinkSource, disposition: AssistantFileLinkDisposition) => {
       openAssistantFileLink({
         source: nextSource,
         disposition,
@@ -155,6 +158,17 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
     open(stableSource, "preferred");
   });
 
+  const onOpenInPreferredTarget = useStableEvent(() => {
+    openAssistantFileLink({
+      source: stableSource,
+      disposition: "preferred-target",
+      context,
+      queryClient,
+      formatNoFileFoundMessage: (token) => t("common.errors.noFileFound", { token }),
+      openFailedMessage: t("workspace.linkActions.openFailed"),
+    });
+  });
+
   const target = useMemo(() => {
     if (resolution.kind === "resolved") {
       return resolution.value.kind === "file" ? resolution.value.target : null;
@@ -164,8 +178,8 @@ export function useFileLink(source: AssistantFileLinkSource): UseFileLinkResult 
 
   const tooltipPath = target ? formatFileLinkTooltipPath({ target, workspaceRoot }) : null;
   return useMemo(
-    () => ({ target, tooltipPath, onHoverIn, onPress, open }),
-    [target, tooltipPath, onHoverIn, onPress, open],
+    () => ({ target, tooltipPath, onHoverIn, onPress, onOpenInPreferredTarget, open }),
+    [target, tooltipPath, onHoverIn, onPress, onOpenInPreferredTarget, open],
   );
 }
 
@@ -174,7 +188,7 @@ export function useAssistantFileLinkActions(): AssistantFileLinkActions {
   const actionLink = useFileLink(ACTION_LINK_SOURCE);
 
   const open = useStableEvent(
-    (source: AssistantFileLinkSource, disposition: OpenFileDisposition) => {
+    (source: AssistantFileLinkSource, disposition: AssistantFileLinkDisposition) => {
       actionLink.open(source, disposition);
     },
   );
@@ -303,7 +317,7 @@ function fetchLookup(input: {
 
 function openAssistantFileLink(input: {
   source: AssistantFileLinkSource;
-  disposition: OpenFileDisposition;
+  disposition: AssistantFileLinkDisposition;
   context: AssistantFileLinkResolverContextValue;
   queryClient: ReturnType<typeof useQueryClient>;
   formatNoFileFoundMessage: (token: string) => string;
@@ -328,20 +342,14 @@ function openAssistantFileLink(input: {
   }
 
   const run = async () => {
+    let target: InlinePathTarget;
     try {
-      const target = await fetchLookup({
+      target = await fetchLookup({
         resolution: capturedResolution,
         serverId: capturedConfig.serverId,
         workspaceRoot: capturedConfig.workspaceRoot,
         context: input.context,
         queryClient: input.queryClient,
-      });
-      await dispatchFileTarget({
-        target,
-        disposition: input.disposition,
-        capturedServerId: capturedConfig.serverId,
-        capturedWorkspaceRoot: capturedConfig.workspaceRoot,
-        context: input.context,
       });
     } catch (error) {
       await dispatchUnresolvedError({
@@ -351,7 +359,15 @@ function openAssistantFileLink(input: {
         capturedWorkspaceRoot: capturedConfig.workspaceRoot,
         context: input.context,
       });
+      return;
     }
+    await dispatchFileTarget({
+      target,
+      disposition: input.disposition,
+      capturedServerId: capturedConfig.serverId,
+      capturedWorkspaceRoot: capturedConfig.workspaceRoot,
+      context: input.context,
+    });
   };
 
   void run();
@@ -401,7 +417,7 @@ function assistantFileLinkQueryKey(input: {
 
 async function dispatchResolvedLink(input: {
   resolution: Extract<AssistantFileLinkResolution, { kind: "resolved" }>;
-  disposition: OpenFileDisposition;
+  disposition: AssistantFileLinkDisposition;
   capturedServerId?: string;
   capturedWorkspaceRoot?: string;
   context: AssistantFileLinkResolverContextValue;
@@ -431,7 +447,7 @@ async function dispatchResolvedLink(input: {
 
 async function dispatchFileTarget(input: {
   target: InlinePathTarget;
-  disposition: OpenFileDisposition;
+  disposition: AssistantFileLinkDisposition;
   capturedServerId?: string;
   capturedWorkspaceRoot?: string;
   context: AssistantFileLinkResolverContextValue;
@@ -441,6 +457,19 @@ async function dispatchFileTarget(input: {
     current.serverId !== input.capturedServerId ||
     current.workspaceRoot !== input.capturedWorkspaceRoot
   ) {
+    return;
+  }
+  if (input.disposition === "preferred-target") {
+    try {
+      const handled = await current.onOpenWorkspaceFileInPreferredTarget?.(input.target);
+      if (handled) {
+        return;
+      }
+    } catch (error) {
+      current.toast?.error(error instanceof Error ? error.message : "Failed to open file");
+      return;
+    }
+    current.onOpenWorkspaceFile?.(input.target, "side");
     return;
   }
   current.onOpenWorkspaceFile?.(input.target, input.disposition);
