@@ -30,6 +30,7 @@ export interface AssistantFileLinkResolverConfig {
   relativePathBase?: string;
   onOpenWorkspaceFile?: (target: InlinePathTarget, disposition: OpenFileDisposition) => void;
   onOpenBrowserUrl?: (url: string) => void;
+  onOpenWorkspaceFileInPreferredTarget?: (target: InlinePathTarget) => Promise<boolean>;
   toast?: ToastApi | null;
 }
 
@@ -65,6 +66,7 @@ export function AssistantFileLinkResolverProvider({
   relativePathBase,
   onOpenWorkspaceFile,
   onOpenBrowserUrl,
+  onOpenWorkspaceFileInPreferredTarget,
   toast,
   children,
 }: AssistantFileLinkResolverProviderProps) {
@@ -76,6 +78,7 @@ export function AssistantFileLinkResolverProvider({
     relativePathBase,
     onOpenWorkspaceFile,
     onOpenBrowserUrl,
+    onOpenWorkspaceFileInPreferredTarget,
     toast,
   });
   configRef.current = {
@@ -86,6 +89,7 @@ export function AssistantFileLinkResolverProvider({
     relativePathBase,
     onOpenWorkspaceFile,
     onOpenBrowserUrl,
+    onOpenWorkspaceFileInPreferredTarget,
     toast,
   };
 
