@@ -85,6 +85,7 @@ export interface DesktopRuntimeConfig {
    */
   confirmShouldAccept?: boolean;
   dialogOpenResult?: string | string[] | null;
+  pendingOpenProjectPath?: string;
   editorTargets?: DesktopEditorTargetConfig[];
   editorRecordPath?: string;
 }
@@ -150,6 +151,7 @@ export async function installDesktopRuntime(
     let ownedByDesktop = cfg.ownedByDesktop ?? false;
     let manualUpdateAdmitted = false;
     const eventListeners = new Map<string, Set<(payload: unknown) => void>>();
+    let pendingOpenProjectPath = cfg.pendingOpenProjectPath ?? null;
     window.__desktopDaemonStartRequested = false;
     window.__capturedUpdateChecks = [];
 
@@ -361,7 +363,11 @@ export async function installDesktopRuntime(
           return cfg.dialogOpenResult ?? null;
         },
       },
-      getPendingOpenProject: async () => null,
+      getPendingOpenProject: async () => {
+        const pending = pendingOpenProjectPath;
+        pendingOpenProjectPath = null;
+        return pending;
+      },
       events: {
         on: async (event: string, handler: (payload: unknown) => void) => {
           let listeners = eventListeners.get(event);
