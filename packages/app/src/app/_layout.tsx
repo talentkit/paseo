@@ -138,7 +138,7 @@ import {
   resolveOpenProjectHostChoiceMode,
 } from "@/hooks/open-project-launch";
 import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
-import { useOpenProject } from "@/hooks/use-open-project";
+import { useOpenProjectWorkspace } from "@/desktop/use-open-project-workspace";
 import { useAppSettings } from "@/hooks/use-settings";
 import { useOpenAgentListGesture } from "@/mobile-panels/gestures";
 import { MobilePanelsProvider, useIsMobilePanelActive } from "@/mobile-panels/provider";
@@ -683,6 +683,8 @@ function ProvidersWrapper({ children }: { children: ReactNode }) {
       <VoiceProvider>
         <DesktopWindowControlsSync />
         <OfferLinkListener />
+        {/* Appearance hydration remounts the boundary below. Keep consumed CLI requests here. */}
+        <OpenProjectListener />
         <HostSessionManager />
         <FaviconStatusSync />
         {children}
@@ -758,8 +760,8 @@ function OpenProjectListener() {
     coordinator.getState,
   );
   const targetServerId = getOpenProjectTargetServerId(launchState);
-  const openProject = useOpenProject(targetServerId);
-  const isHostConnected = useHostRuntimeIsConnected(targetServerId ?? "");
+  const { isReady, open: openProject } = useOpenProjectWorkspace(targetServerId);
+  const isHostConnected = useHostRuntimeIsConnected(targetServerId ?? "") && isReady;
 
   // Wait for startup host sources and Retry blockers to clear. If local daemon startup
   // failed while another host is online (no Retry screen), require explicit host choice
@@ -877,7 +879,6 @@ function AppShell() {
       <MobilePanelsProvider>
         <SettingsRouteEntryBridge />
         <HorizontalScrollProvider>
-          <OpenProjectListener />
           <AgentNavigationListener />
           <EditCommandListener />
           <AppContainer chromeEnabled={shouldShowAppChrome}>
