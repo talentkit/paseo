@@ -7,6 +7,7 @@ import type { Query } from "@anthropic-ai/claude-agent-sdk";
 import { ClaudeAgentClient } from "./agent/providers/claude/agent.js";
 import http from "node:http";
 import { createServer as createNetServer } from "node:net";
+import net from "node:net";
 import path from "node:path";
 import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import pino from "pino";
@@ -1015,6 +1016,48 @@ describe("paseo daemon bootstrap", () => {
         expect(corsRes.status).toBe(200);
         expect(corsRes.headers.get("access-control-allow-origin")).toBe(origin);
       }
+    } finally {
+      await daemonHandle.close();
+    }
+  });
+
+  test("a malformed upgrade target does not stop the daemon", async () => {
+    const daemonHandle = await createTestPaseoDaemon();
+    // `//[/` throws in `new URL`; a throw from the upgrade listener used to exit
+    // the process. The dispatcher must contain it and keep serving.
+    const malformed = new Promise<void>((resolve) => {
+      const socket = net.connect({ host: "127.0.0.1", port: daemonHandle.port }, () => {
+        socket.write(
+          [
+            "GET //[/ HTTP/1.1",
+            `Host: 127.0.0.1:${daemonHandle.port}`,
+            "Upgrade: websocket",
+            "Connection: Upgrade",
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+            "Sec-WebSocket-Version: 13",
+            "",
+            "",
+          ].join("\r\n"),
+        );
+      });
+      const finish = () => {
+        socket.destroy();
+        resolve();
+      };
+      socket.once("close", finish);
+      socket.once("error", finish);
+      setTimeout(finish, 500);
+    });
+    try {
+      await malformed;
+      const ws = new WebSocket(`ws://127.0.0.1:${daemonHandle.port}/ws`);
+      await new Promise<void>((resolve, reject) => {
+        ws.once("open", resolve);
+        ws.once("error", reject);
+        setTimeout(() => reject(new Error("daemon did not accept a follow-up upgrade")), 3_000);
+      });
+      expect(ws.readyState).toBe(WebSocket.OPEN);
+      ws.close();
     } finally {
       await daemonHandle.close();
     }
