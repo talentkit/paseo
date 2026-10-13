@@ -1,4 +1,3 @@
-import type { Server as HTTPServer } from "node:http";
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentManager } from "./agent/agent-manager.js";
@@ -89,7 +88,6 @@ function createSlowRequestHarness(options?: {
   };
 
   const server = new VoiceAssistantWebSocketServer(
-    createStub<HTTPServer>({}),
     logger,
     "srv-test",
     createStub<AgentManager>(agentManager),

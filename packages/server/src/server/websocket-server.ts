@@ -45,7 +45,8 @@ import {
 import { CreationService } from "./creation/index.js";
 import { MessageReceipts } from "./message-receipts/index.js";
 import { WebSocket, WebSocketServer } from "ws";
-import type { IncomingMessage, Server as HTTPServer } from "http";
+import type { IncomingMessage } from "http";
+import type { Duplex } from "node:stream";
 import { join } from "path";
 import { getCachedHostMachineKind } from "./host-machine-kind.js";
 import { getHostName } from "./host-name.js";
@@ -864,7 +865,6 @@ export class VoiceAssistantWebSocketServer {
   }
 
   constructor(
-    server: HTTPServer,
     logger: pino.Logger,
     serverId: string,
     agentManager: AgentManager,
@@ -1141,7 +1141,7 @@ export class VoiceAssistantWebSocketServer {
       });
     });
 
-    this.wss = this.createWebSocketServer(server, wsConfig, auth);
+    this.wss = this.createWebSocketServer(wsConfig, auth);
     this.startRuntimeMetricsInterval();
     this.startApplicationSocketLeaseInterval();
 
@@ -1199,13 +1199,11 @@ export class VoiceAssistantWebSocketServer {
   }
 
   private createWebSocketServer(
-    server: HTTPServer,
     wsConfig: WebSocketServerConfig,
     _auth: DaemonAuthConfig | undefined,
   ): WebSocketServer {
     const wss = new WebSocketServer({
-      server,
-      path: "/ws",
+      noServer: true,
       maxPayload: MAX_WEBSOCKET_MESSAGE_BYTES,
       handleProtocols: (protocols) =>
         selectWebSocketProtocol(protocols, this.passwordStore.getPasswordHash()),
@@ -1223,6 +1221,31 @@ export class VoiceAssistantWebSocketServer {
       void this.attachAuthenticatedSocket(socket, request);
     });
     return wss;
+  }
+
+  // The dispatcher in bootstrap owns upgrade errors and closes unclaimed sockets.
+  public handleUpgrade({
+    req,
+    socket,
+    head,
+  }: {
+    req: IncomingMessage;
+    socket: Duplex;
+    head: Buffer;
+  }): boolean {
+    // Mirror the path check `ws` used with `path: "/ws"`: slice at the query
+    // without parsing, so a malformed target cannot throw inside the upgrade
+    // listener (which would take the daemon down).
+    const target = req.url ?? "";
+    const queryIndex = target.indexOf("?");
+    const pathname = queryIndex === -1 ? target : target.slice(0, queryIndex);
+    if (pathname !== "/ws") {
+      return false;
+    }
+    this.wss.handleUpgrade(req, socket, head, (ws) => {
+      this.wss.emit("connection", ws, req);
+    });
+    return true;
   }
 
   private startRuntimeMetricsInterval(): void {
