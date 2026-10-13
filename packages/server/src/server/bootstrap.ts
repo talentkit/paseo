@@ -1267,6 +1267,17 @@ async function assemblePaseoDaemon({
   });
   daemonConfigStore.attachListeners(listeners);
 
+  httpServer.on("upgrade", (req, socket, head) => {
+    try {
+      if (!wsServer?.handleUpgrade({ req, socket, head })) {
+        socket.destroy();
+      }
+    } catch (error) {
+      logger.warn({ err: error }, "Failed to dispatch WebSocket upgrade");
+      socket.destroy();
+    }
+  });
+
   const agentStorage = new AgentStorage(config.agentStoragePath, logger, { database });
   const projectRegistry = new FileBackedProjectRegistry(
     path.join(config.paseoHome, "projects", "projects.json"),
@@ -2511,7 +2522,6 @@ async function assemblePaseoDaemon({
             }
 
             wsServer = new VoiceAssistantWebSocketServer(
-              httpServer,
               logger,
               serverId,
               agentManager,
