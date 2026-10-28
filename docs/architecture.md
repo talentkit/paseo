@@ -20,7 +20,7 @@ Cross-package invariants for Paseo's daemon, protocol, client, app, CLI, relay, 
 - **Terminal PTY resize:** Last-interacting-client-wins. Passive attach, restore, font settling, or refit must never emit resize frames.
 - **Creation ownership:** Creation is daemon-owned across socket lifetimes. Workspace readiness publishes before provider startup. Agent registration commits creation, so a rejected first prompt is a turn error on that agent, never a creation failure. Receipt replay must not resend the prompt.
 - **Worktree setup readiness:** Setup belongs to the workspace, not the agent. Creation returns the workspace and an idle agent while setup runs; every provider turn and configured terminal waits on the `workspaceId`-keyed barrier in `workspace-setup-readiness.ts`. A prompt sent meanwhile is acknowledged as `setup_pending`, never left open. Failure is sticky: the waiting turn fails on the visible agent and never reaches the provider. A daemon restart turns an interrupted setup into a failed one, so no agent starts in a half-prepared checkout.
-- **Directory search:** `directory_suggestions_request` is one daemon-owned engine. Clients may prepend recent projects for bare queries, but must not parse filesystem query syntax or re-filter the daemon response.
+- **Directory search:** `directory_suggestions_request` is one daemon-owned engine. Clients may prepend recent projects for bare queries, but must not parse filesystem query syntax or re-filter the daemon response. Discovery follows directory symlinks, including targets outside the search root. Explicit `~/`, absolute, `./` and `../` queries complete one directory at a time, include hidden and ignored entries, and return absolute paths.
 
 ### Compatibility rules
 

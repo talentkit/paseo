@@ -13,7 +13,7 @@ async function createTempDir(prefix: string): Promise<string> {
 }
 
 describe.skipIf(isPlatform("win32"))("service POSIX-only", () => {
-  it("resolves the workspace root once while listing children through a symlink", async () => {
+  it("lists children through a symlink without resolving the workspace root", async () => {
     const root = await createTempDir("paseo-file-explorer-");
     const lookups = vi.spyOn(fs, "realpath");
     try {
@@ -26,11 +26,13 @@ describe.skipIf(isPlatform("win32"))("service POSIX-only", () => {
       const listing = await listDirectoryEntries({ root, relativePath: "alias" });
 
       expect(listing.path).toBe("alias");
-      expect(listing.entries).toMatchObject([
+      const entries = [...listing.entries].sort((a, b) => a.path.localeCompare(b.path));
+      expect(entries).toMatchObject([
         { path: "alias/link.txt", kind: "file", size: 5 },
         { path: "alias/notes.txt", kind: "file", size: 5 },
+        { path: "alias/outside", kind: "directory" },
       ]);
-      expect(lookups.mock.calls.filter(([target]) => target === root)).toHaveLength(1);
+      expect(lookups.mock.calls.filter(([target]) => target === root)).toEqual([]);
     } finally {
       lookups.mockRestore();
       await rm(root, { recursive: true, force: true });
@@ -76,7 +78,7 @@ describe.skipIf(isPlatform("win32"))("service POSIX-only", () => {
     }
   });
 
-  it("rejects symlinked files that resolve outside the workspace", async () => {
+  it("reads symlinked files that resolve outside the workspace", async () => {
     const root = await createTempDir("paseo-file-explorer-");
     const outsideRoot = await createTempDir("paseo-file-explorer-outside-");
 
@@ -90,14 +92,14 @@ describe.skipIf(isPlatform("win32"))("service POSIX-only", () => {
           root,
           relativePath: "secret-link.txt",
         }),
-      ).rejects.toThrow("Access outside of workspace is not allowed");
+      ).resolves.toMatchObject({ path: "secret-link.txt", content: "top secret\n" });
     } finally {
       await rm(root, { recursive: true, force: true });
       await rm(outsideRoot, { recursive: true, force: true });
     }
   });
 
-  it("skips listed symlink entries that resolve outside the workspace", async () => {
+  it("lists and browses symlinked files and directories outside the workspace", async () => {
     const root = await createTempDir("paseo-file-explorer-");
     const outsideRoot = await createTempDir("paseo-file-explorer-outside-");
 
@@ -106,12 +108,21 @@ describe.skipIf(isPlatform("win32"))("service POSIX-only", () => {
       const externalFile = path.join(outsideRoot, "secret.txt");
       await writeFile(externalFile, "top secret\n", "utf-8");
       await symlink(externalFile, path.join(root, "secret-link.txt"));
+      await symlink(outsideRoot, path.join(root, "workspace"));
 
       const result = await listDirectoryEntries({ root });
 
       const names = result.entries.map((entry) => entry.name);
       expect(names).toContain("visible.txt");
-      expect(names).not.toContain("secret-link.txt");
+      expect(names).toContain("secret-link.txt");
+      expect(result.entries.find((entry) => entry.name === "workspace")).toMatchObject({
+        path: "workspace",
+        kind: "directory",
+      });
+      const linkedDirectory = await listDirectoryEntries({ root, relativePath: "workspace" });
+      expect(
+        linkedDirectory.entries.map((entry) => ({ path: entry.path, kind: entry.kind })),
+      ).toEqual([{ path: "workspace/secret.txt", kind: "file" }]);
     } finally {
       await rm(root, { recursive: true, force: true });
       await rm(outsideRoot, { recursive: true, force: true });

@@ -12,7 +12,7 @@ Semantic permissions are the only authority. RPC names and protocol namespaces g
 - A principal grants only what it holds. A session can narrow those grants, never widen them.
 - Agents and terminals share workspace authority. Both run code, so the daemon cannot isolate one from the other.
 - Hub users and roles are opaque to the daemon.
-- Workspace-scoped grants cannot ship until every read and observation enforces the boundary. Start with [file preview](../SECURITY.md#local-daemon-trust-boundary).
+- Workspace-scoped grants cannot ship until every read and observation enforces the boundary. In this fork every file operation can reach any path the daemon user can, so a workspace cwd is a base for relative paths, not a boundary. Start there and with [file preview](../SECURITY.md#local-daemon-trust-boundary).
 
 ## Admission order
 

@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import pLimit from "p-limit";
 import { expandUserPath, resolvePathFromBase } from "../path-utils.js";
 import { runGitCommand } from "../../utils/run-git-command.js";
+import { isPathInsideRoot } from "../../utils/path.js";
 
 export type ExplorerEntryKind = "file" | "directory";
 export type ExplorerFileKind = "text" | "image" | "binary";
@@ -120,7 +121,6 @@ export const MAX_EDITABLE_FILE_BYTES = 1024 * 1024;
 const MAX_CONCURRENT_DIRECTORY_ENTRY_STATS = 16;
 const READ_FILE_OPEN_FLAGS =
   process.platform === "win32" ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW;
-const ACCESS_OUTSIDE_WORKSPACE_MESSAGE = "Access outside of workspace is not allowed";
 
 function fileRevision(stats: BigIntStats): string {
   return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}`;
@@ -148,21 +148,16 @@ const IMAGE_MIME_TYPES: Record<string, string> = {
 interface ScopedPathParams {
   root: string;
   relativePath?: string;
-  /** The realpath of `root`, when this request has already resolved it. */
-  canonicalRoot?: string;
-  /** Resolves a path below the root. */
   fileSystem?: Pick<EntryFileSystem, "realpath">;
 }
 
 interface ScopedPath {
-  canonicalRoot: string;
   requestedPath: string;
   resolvedPath: string;
 }
 
 interface EntryPayloadParams {
   root: string;
-  canonicalRoot: string;
   relativeDirectory: string;
   name: string;
   fileSystem: EntryFileSystem;
@@ -184,7 +179,10 @@ export async function listDirectoryEntries({
     root,
     targetPath: directoryPath.requestedPath,
   });
-  const names = await fs.readdir(directoryPath.resolvedPath);
+  // The listed path `~` means the home directory, so an action on a literal `~` entry would hit that.
+  const names = (await fs.readdir(directoryPath.resolvedPath)).filter(
+    (name) => path.posix.join(relativeDirectory, name) !== "~",
+  );
 
   // Bounds one listing, so a large directory cannot fill the libuv queue ahead of unrelated reads.
   const limit = pLimit(MAX_CONCURRENT_DIRECTORY_ENTRY_STATS);
@@ -192,18 +190,13 @@ export async function listDirectoryEntries({
     try {
       return await buildEntryPayload({
         root,
-        canonicalRoot: directoryPath.canonicalRoot,
         relativeDirectory,
         name,
         fileSystem: entryFileSystem,
       });
     } catch (error) {
       // One unavailable child must not hide the rest of the directory.
-      if (
-        isMissingEntryError(error) ||
-        isEntryPermissionError(error) ||
-        isOutsideWorkspaceError(error)
-      ) {
+      if (isMissingEntryError(error) || isEntryPermissionError(error)) {
         return null;
       }
       throw error;
@@ -755,12 +748,14 @@ export async function renameExplorerEntry({
     if (sourcePath === renamedPath) {
       return { status: "ok", path: renamedPath };
     }
-    const repository = await runGitCommand(["rev-parse", "--is-inside-work-tree"], {
-      cwd: realRoot,
-      acceptExitCodes: [0, 128],
-    });
+    const repository = isPathInsideRoot(realRoot, source.resolvedPath)
+      ? await runGitCommand(["rev-parse", "--is-inside-work-tree"], {
+          cwd: realRoot,
+          acceptExitCodes: [0, 128],
+        })
+      : null;
     const tracked =
-      repository.exitCode === 0
+      repository?.exitCode === 0
         ? await runGitCommand(["ls-files", "-z", "--", `:(literal)${sourcePath}`], {
             cwd: realRoot,
             // Inherited literal mode disables the :(literal) pathspec magic.
@@ -844,33 +839,16 @@ async function isCaseOnlyRename(
 async function resolveScopedPath({
   root,
   relativePath = ".",
-  canonicalRoot: knownRoot,
   fileSystem = fs,
 }: ScopedPathParams): Promise<ScopedPath> {
   const workspacePath = expandUserPath(root);
   const requestedPath = resolvePathFromBase(workspacePath, relativePath);
-  assertWithinWorkspace(workspacePath, requestedPath);
-  const canonicalRoot = knownRoot ?? (await fs.realpath(workspacePath));
-  if (requestedPath === workspacePath) {
-    return { canonicalRoot, requestedPath, resolvedPath: canonicalRoot };
-  }
   try {
-    const canonicalPath = await fileSystem.realpath(requestedPath);
-    assertWithinWorkspace(canonicalRoot, canonicalPath);
-    return { canonicalRoot, requestedPath, resolvedPath: canonicalPath };
+    return { requestedPath, resolvedPath: await fileSystem.realpath(requestedPath) };
   } catch (error) {
-    if (isMissingEntryError(error)) {
-      return { canonicalRoot, requestedPath, resolvedPath: requestedPath };
-    }
+    if (isMissingEntryError(error)) return { requestedPath, resolvedPath: requestedPath };
     throw error;
   }
-}
-
-function assertWithinWorkspace(root: string, candidate: string): void {
-  const relative = path.relative(root, candidate);
-  const isOutsideWorkspace =
-    relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
-  if (isOutsideWorkspace) throw new Error(ACCESS_OUTSIDE_WORKSPACE_MESSAGE);
 }
 
 async function openFileForRead(filePath: string): Promise<FileHandle> {
@@ -879,7 +857,6 @@ async function openFileForRead(filePath: string): Promise<FileHandle> {
 
 async function buildEntryPayload({
   root,
-  canonicalRoot,
   relativeDirectory,
   name,
   fileSystem,
@@ -888,7 +865,6 @@ async function buildEntryPayload({
   // Resolve the listed path the way a later request for it will.
   const entry = await resolveScopedPath({
     root,
-    canonicalRoot,
     relativePath: listedPath,
     fileSystem,
   });
@@ -912,10 +888,6 @@ function isMissingEntryError(error: unknown): boolean {
 function isEntryPermissionError(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | null)?.code;
   return code === "EACCES" || code === "EPERM";
-}
-
-function isOutsideWorkspaceError(error: unknown): boolean {
-  return error instanceof Error && error.message === ACCESS_OUTSIDE_WORKSPACE_MESSAGE;
 }
 
 function normalizeRelativePath({ root, targetPath }: { root: string; targetPath: string }): string {
