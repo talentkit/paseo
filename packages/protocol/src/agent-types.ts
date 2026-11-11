@@ -1,3 +1,4 @@
+import type { UserMessageAuthor } from "./user-message-author.js";
 import type { AgentMessage } from "./agent-message.js";
 import type {
   AgentAttachment,
@@ -448,6 +449,7 @@ export type AgentTimelineItem =
       messageId?: string;
       clientMessageId?: string;
       images?: UploadedImage[];
+      author?: UserMessageAuthor;
     }
   | { type: "assistant_message"; text: string; messageId?: string }
   | { type: "reasoning"; text: string }

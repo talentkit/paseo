@@ -51,6 +51,7 @@ import { ProviderList } from "@/provider-settings";
 import { openProviderSettings } from "@/navigation/settings-navigation";
 import { HostUsageSection } from "@/usage";
 import { MetadataGenerationPage } from "@/screens/settings/metadata-generation-page";
+import { UserAvatarsSection } from "@/screens/settings/user-avatars-section";
 import { useSessionStore } from "@/stores/session-store";
 import { settingsStyles } from "@/styles/settings";
 import type { HostConnection, HostProfile } from "@/types/host-connection";
@@ -401,6 +402,8 @@ export function HostDaemonPage({ serverId }: { serverId: string }) {
     <View>
       <HostStatusBadges serverId={serverId} />
       <HostConnectionError serverId={serverId} />
+
+      <UserAvatarsSection serverId={serverId} />
 
       {isLocalDaemon ? <LocalDaemonSection /> : null}
 

@@ -119,6 +119,7 @@ function createServer(
     ...agentManagerOverrides,
   };
   const daemonConfigStore = {
+    get: () => ({ userAvatarUrl: "" }),
     onApply: vi.fn(() => () => {}),
     onChange: vi.fn(() => () => {}),
   };

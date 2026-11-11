@@ -1,3 +1,4 @@
+import type { UserMessageAuthor } from "@getpaseo/protocol/user-message-author";
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
 import type {
   AgentMetric,
@@ -151,6 +152,7 @@ export function toDaemonUploadedImageAttachments(
 }
 
 export interface UserMessageItem {
+  author?: UserMessageAuthor;
   /** Attribution added by presentation for received agent messages. */
   sender?: AgentMessage["sender"];
   kind: "user_message";
@@ -166,6 +168,7 @@ export interface UserMessageItem {
 }
 
 export interface UserMessageInput {
+  author?: UserMessageAuthor;
   id?: string;
   clientMessageId?: string;
   messageId?: string;
@@ -184,6 +187,7 @@ export function createUserMessage(input: UserMessageInput): UserMessageItem {
   }
   return {
     kind: "user_message",
+    ...(input.author ? { author: input.author } : {}),
     id,
     ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
     ...(input.messageId ? { messageId: input.messageId } : {}),
@@ -303,6 +307,20 @@ interface UserMessageProductionResult {
   matched: boolean;
 }
 
+function isSameUserMessage(existing: UserMessageItem, merged: UserMessageItem): boolean {
+  return (
+    existing.author === merged.author &&
+    existing.id === merged.id &&
+    existing.clientMessageId === merged.clientMessageId &&
+    existing.messageId === merged.messageId &&
+    existing.timelineCursor === merged.timelineCursor &&
+    existing.text === merged.text &&
+    existing.timestamp === merged.timestamp &&
+    existing.images === merged.images &&
+    existing.attachments === merged.attachments
+  );
+}
+
 function produceUserMessage(
   items: StreamItem[],
   incoming: UserMessageItem,
@@ -334,20 +352,12 @@ function produceUserMessage(
   const merged = createUserMessage({
     ...presentation,
     images: presentation.images ?? fallback.images,
+    author: incoming.author ?? existing.author,
     clientMessageId: incoming.clientMessageId ?? existing.clientMessageId,
     messageId: incoming.messageId ?? existing.messageId,
     ...advanceTimelinePosition(existing.timelineCursor, incoming.timelineCursor),
   });
-  if (
-    existing.id === merged.id &&
-    existing.clientMessageId === merged.clientMessageId &&
-    existing.messageId === merged.messageId &&
-    existing.timelineCursor === merged.timelineCursor &&
-    existing.text === merged.text &&
-    existing.timestamp === merged.timestamp &&
-    existing.images === merged.images &&
-    existing.attachments === merged.attachments
-  ) {
+  if (isSameUserMessage(existing, merged)) {
     return { items, index, message: existing, matched: true };
   }
   const next = [...items];
@@ -1085,6 +1095,7 @@ function appendUserMessage(
   timelineCursor?: TimelinePosition,
   turnId?: string,
   images?: UserMessageImageAttachment[],
+  author?: UserMessageAuthor,
 ): StreamItem[] {
   const { chunk, hasContent } = normalizeChunk(text);
   const hasImages = Boolean(images && images.length > 0);
@@ -1095,6 +1106,7 @@ function appendUserMessage(
   const chunkSeed = chunk.trim() || chunk || images?.[0]?.id || "image";
   const nextItem = createUserMessage({
     id: clientMessageId || messageId || createUniqueTimelineId(state, "user", chunkSeed, timestamp),
+    author,
     clientMessageId,
     messageId,
     timelineCursor,
@@ -1815,6 +1827,7 @@ function reduceTimelineEvent(
         timelineCursor,
         event.turnId,
         toDaemonUploadedImageAttachments(item.images),
+        item.author,
       );
     case "assistant_message":
       return appendAssistantMessage(
@@ -2191,6 +2204,7 @@ function buildCanonicalUserMessage(params: {
       item.messageId ||
       createUniqueTimelineId([...tail, ...head], "user", fallbackKey, timestamp),
     messageId: item.messageId,
+    author: item.author,
     clientMessageId: item.clientMessageId,
     turnId,
     timelineCursor,

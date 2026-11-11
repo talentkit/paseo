@@ -1,3 +1,4 @@
+import { resolveClientMessageId } from "../client-message-id.js";
 import {
   prepareAgentMessage,
   type AgentMessageDelivery,
@@ -473,7 +474,7 @@ export async function sendPromptToAgent(
   const {
     agentMessages,
     source,
-    messageId,
+    messageId: originalMessageId,
     text,
     attachments,
     resolveAttachments,
@@ -481,6 +482,10 @@ export async function sendPromptToAgent(
     resumesTurn,
     ...send
   } = params;
+  // Attributed prompts need a canonical row even when an older client omits its ID.
+  const messageId = params.runOptions?.author
+    ? resolveClientMessageId(originalMessageId)
+    : originalMessageId;
   return agentMessages.sendDirect(
     {
       recipientId: params.agentId,
@@ -583,7 +588,9 @@ export async function startCreatedAgentInitialPrompt(
   const delivery = prepareAgentMessage(
     params.prompt,
     await resolvePromptSource(params.source, params.agentManager, params.agentStorage),
-    params.runOptions?.clientMessageId,
+    params.runOptions?.author
+      ? resolveClientMessageId(params.runOptions.clientMessageId)
+      : params.runOptions?.clientMessageId,
   );
   const dispatchResult = await startAgentRun(
     params.agentManager,

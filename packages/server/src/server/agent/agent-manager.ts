@@ -1,3 +1,4 @@
+import type { UserMessageAuthor } from "@getpaseo/protocol/user-message-author";
 import type {
   AttachedAgentTool,
   PluginSessionsRuntime,
@@ -646,6 +647,52 @@ function raisesAttention(agent: Pick<ManagedAgent, "internal" | "background">): 
   return !agent.internal && !agent.background;
 }
 
+/**
+ * How many distinct prompt authors an agent keeps. Bounded because the list lives in the
+ * agent record and every render surface shows at most a handful; the newest are the ones
+ * that matter.
+ */
+const MAX_PROMPT_PARTICIPANTS = 8;
+
+/**
+ * Keeps the agent's distinct prompt authors, most recent first. Attribution only exists for
+ * prompts a trusted proxy identified, so this is exactly the humans the daemon can name —
+ * never a guess from prompt text or from the currently connected user.
+ *
+ * Returns whether the list changed, so a repeated prompt from the same person does not
+ * rewrite the agent record.
+ */
+function restorePromptAuthor(
+  item: AgentTimelineItem,
+  authors: Record<string, UserMessageAuthor> | undefined,
+): AgentTimelineItem {
+  if (item.type !== "user_message" || item.author) return item;
+  // Match saved identities, never repeated prompt text or the current connection.
+  const author =
+    (item.clientMessageId ? authors?.[`client:${item.clientMessageId}`] : undefined) ??
+    (item.messageId ? authors?.[`provider:${item.messageId}`] : undefined);
+  return author ? { ...item, author } : item;
+}
+
+function rememberPromptParticipant(
+  agent: Pick<ManagedAgent, "participants">,
+  author: UserMessageAuthor,
+): boolean {
+  const current = agent.participants ?? [];
+  const next = [
+    { username: author.username },
+    ...current.filter((participant) => participant.username !== author.username),
+  ].slice(0, MAX_PROMPT_PARTICIPANTS);
+  if (
+    current.length === next.length &&
+    current.every((participant, index) => participant.username === next[index]?.username)
+  ) {
+    return false;
+  }
+  agent.participants = next;
+  return true;
+}
+
 /** The attention a read agent gets back when marked unread; null while it is still working. */
 function unreadAttentionReason(status: AgentLifecycleStatus): "finished" | "error" | null {
   if (status === "idle" || status === "closed") return "finished";
@@ -686,6 +733,12 @@ interface StreamEventDispatch {
 }
 
 interface ManagedAgentBase {
+  userMessageAuthors?: Record<string, UserMessageAuthor>;
+  /**
+   * Distinct humans who prompted this agent, most recent first. Derived from attribution
+   * recorded at submission; avatar URLs are resolved at delivery, never stored.
+   */
+  participants?: UserMessageAuthor[];
   id: string;
   provider: AgentProvider;
   cwd: string;
@@ -3750,6 +3803,8 @@ export class AgentManager {
         background: record.background,
         labels: record.labels,
         metadata: record.metadata,
+        userMessageAuthors: record.userMessageAuthors,
+        participants: record.participants,
       },
     });
   }
@@ -4497,6 +4552,7 @@ export class AgentManager {
     if (options?.clientMessageId) {
       await this.recordSubmittedPrompt(agent, prompt, options.clientMessageId, "accepted", {
         uploadedImages: options.uploadedImages,
+        author: options.author,
       });
       this.emitState(agent);
     }
@@ -4736,6 +4792,7 @@ export class AgentManager {
             {
               messageId: options.clientMessageId,
               uploadedImages: options.uploadedImages,
+              author: options.author,
             },
           );
         }
@@ -4956,6 +5013,7 @@ export class AgentManager {
           clientMessageId,
           "accepted",
           {
+            author: options.author,
             messageId: clientMessageId,
             turnId,
             uploadedImages: options.uploadedImages,
@@ -5119,6 +5177,7 @@ export class AgentManager {
           expectedTurnId,
           admission.providerMessageId,
           options?.uploadedImages,
+          options?.author,
         );
       }
       return admission;
@@ -5160,6 +5219,7 @@ export class AgentManager {
               expectedTurnId,
               admission.providerMessageId,
               options?.uploadedImages,
+              options?.author,
             );
           }
           return admission;
@@ -5344,12 +5404,14 @@ export class AgentManager {
     expectedTurnId: string,
     providerMessageId: string | undefined,
     uploadedImages?: readonly UploadedImage[],
+    author?: UserMessageAuthor,
   ): Promise<void> {
     if (!clientMessageId) {
       return;
     }
     await this.recordSubmittedPrompt(agent, prompt, clientMessageId, "accepted", {
       messageId: clientMessageId,
+      author,
       turnId: expectedTurnId,
       uploadedImages,
       ...(providerMessageId ? { providerMessageId } : {}),
@@ -6225,7 +6287,7 @@ export class AgentManager {
       const initialPersistedTitle = await this.resolveInitialPersistedTitle(
         resolvedAgentId,
         config,
-        options?.initialTitle ?? null,
+        options.initialTitle ?? null,
       );
 
       const now = new Date();
@@ -6258,6 +6320,10 @@ export class AgentManager {
             : options,
       });
 
+      const storedRecord = await this.registry?.get(resolvedAgentId);
+      managed.userMessageAuthors = storedRecord?.userMessageAuthors;
+      managed.participants = storedRecord?.participants;
+
       this.assertAcceptingAgentRegistrations();
       this.runtimeCleanupIdentities.set(session, Object.freeze({ openedAt: Date.now() }));
       this.agents.set(resolvedAgentId, managed);
@@ -6274,7 +6340,7 @@ export class AgentManager {
         buildInitialRegisterPersistOptions(initialPersistedTitle, options?.previousSessions),
       );
       this.assertAgentRegistrationActive(managed);
-      if (!options?.publishWhenReady) {
+      if (!options.publishWhenReady) {
         this.emitState(managed, { persist: false });
       }
 
@@ -6284,7 +6350,7 @@ export class AgentManager {
       // Stamping now over a restored timestamp rewrote the workspace's "last used" in the
       // sidebar every time a chat was reopened, because workspace `statusEnteredAt` is
       // re-derived from persisted agent `updatedAt` on every daemon start.
-      if (!options?.restoring) {
+      if (!options.restoring) {
         this.touchUpdatedAt(managed);
       }
       await this.persistSnapshot(managed);
@@ -6417,12 +6483,22 @@ export class AgentManager {
     | { kind: "imported"; subagents: ProviderSubagentStreamEvent[]; sessionMetrics?: AgentMetric[] }
   > {
     const { agentId, session, now, inMemory, options } = params;
+    const storedRecord = await this.registry?.get(agentId);
+    const restoreAuthors = (entries: readonly TimelineEntry[]): TimelineEntry[] =>
+      entries.map((entry) => ({
+        ...entry,
+        item: restorePromptAuthor(entry.item, storedRecord?.userMessageAuthors),
+      }));
     const scope: TimelineScope = { agentId };
     if (options?.providerHistory) {
-      const result = await this.timeline.importHistory(scope, options.providerHistory, {
-        timestamp: (options.updatedAt ?? options.createdAt ?? now).toISOString(),
-        inMemory,
-      });
+      const result = await this.timeline.importHistory(
+        scope,
+        restoreAuthors(options.providerHistory),
+        {
+          timestamp: (options.updatedAt ?? options.createdAt ?? now).toISOString(),
+          inMemory,
+        },
+      );
       return result.kind === "imported" ? { kind: "imported", subagents: [] } : { kind: "kept" };
     }
     if (await this.timeline.describe(scope)) return { kind: "kept" };
@@ -6431,7 +6507,7 @@ export class AgentManager {
       return { kind: "created" };
     }
     const history = await this.readProviderHistory(session.streamHistory());
-    const result = await this.timeline.importHistory(scope, history.entries, {
+    const result = await this.timeline.importHistory(scope, restoreAuthors(history.entries), {
       timestamp: now.toISOString(),
       inMemory,
     });
@@ -7514,6 +7590,7 @@ export class AgentManager {
       onRecorded?: () => void;
     },
   ): Promise<void> {
+    item = restorePromptAuthor(item, this.agents.get(agentId)?.userMessageAuthors);
     const event: AgentStreamEvent = {
       type: "timeline",
       item,
@@ -7651,6 +7728,7 @@ export class AgentManager {
       providerMessageId?: string;
       providerPromptText?: string;
       turnId?: string;
+      author?: UserMessageAuthor;
       uploadedImages?: readonly UploadedImage[];
     },
   ): Promise<void> {
@@ -7658,6 +7736,7 @@ export class AgentManager {
     const items = projectAgentMessages({
       type: "user_message",
       text: submittedPromptText(prompt),
+      ...(options?.author ? { author: options.author } : {}),
       clientMessageId,
       ...(images.length > 0 ? { images } : {}),
       ...(options?.messageId ? { messageId: options.messageId } : {}),
@@ -7697,7 +7776,10 @@ export class AgentManager {
       ...(options?.rejected ? { rejected: true } : {}),
       onRecorded: () => {
         this.touchUpdatedAt(agent);
-        if (item.type === "user_message") agent.lastUserMessageAt = new Date();
+        if (item.type === "user_message") {
+          agent.lastUserMessageAt = new Date();
+          this.rememberUserMessageAuthor(agent, item, options?.providerMessageId);
+        }
       },
     });
   }
@@ -7731,6 +7813,7 @@ export class AgentManager {
     }
     if (existing.item.type !== "user_message") return false;
     if (messageId) {
+      this.rememberUserMessageAuthor(agent, existing.item, messageId);
       await this.timeline.attachProviderMessageId(scope, clientMessageId, messageId, {
         providerPromptText: item.text,
       });
@@ -7777,6 +7860,29 @@ export class AgentManager {
       parts.push(diagnostic);
     }
     return parts.join("\n\n");
+  }
+
+  private rememberUserMessageAuthor(
+    agent: ManagedAgent,
+    item: Extract<AgentTimelineItem, { type: "user_message" }>,
+    providerMessageId?: string,
+  ): void {
+    const author = item.author;
+    if (!author) return;
+    const keys = [
+      ...(item.clientMessageId ? [`client:${item.clientMessageId}`] : []),
+      ...(providerMessageId ? [`provider:${providerMessageId}`] : []),
+    ];
+    const authorKnown = keys.every(
+      (key) => agent.userMessageAuthors?.[key]?.username === author.username,
+    );
+    const participantsChanged = rememberPromptParticipant(agent, author);
+    if (authorKnown && !participantsChanged) return;
+    agent.userMessageAuthors = {
+      ...agent.userMessageAuthors,
+      ...Object.fromEntries(keys.map((key) => [key, { username: author.username }])),
+    };
+    this.enqueueBackgroundPersist(agent);
   }
 
   private emitState(agent: ManagedAgent, options?: { persist?: boolean }): void {

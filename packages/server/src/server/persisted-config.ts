@@ -32,6 +32,8 @@ const ConfigAgentSkillSelectionSchema = z.discriminatedUnion("mode", [
   AgentSkillSelectionSchema.options[1].strict(),
 ]);
 
+import { UserAvatarUrlSchema } from "@getpaseo/protocol/user-message-author";
+
 export const LogLevelSchema = z.enum(["trace", "debug", "info", "warn", "error", "fatal"]);
 export const LogFormatSchema = z.enum(["pretty", "json"]);
 
@@ -277,6 +279,7 @@ export const PersistedConfigSchema = z
     daemon: z
       .object({
         listen: z.string().optional(),
+        userAvatarUrl: UserAvatarUrlSchema.optional(),
         hostnames: z.union([z.literal(true), z.array(z.string())]).optional(),
         allowedHosts: z.union([z.literal(true), z.array(z.string())]).optional(),
         trustedProxies: z

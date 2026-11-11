@@ -1,3 +1,4 @@
+import type { ServerInfoStatusPayload } from "@getpaseo/protocol/messages";
 import type { SelectedFile } from "@/attachments/selected-file";
 import { prepareImageAttachmentsForSend } from "@/attachments/service";
 import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
@@ -57,6 +58,7 @@ export interface AttachmentPersister {
 }
 
 export interface ComposerSendClient {
+  getLastServerInfoMessage: () => ServerInfoStatusPayload | null;
   sendAgentMessage: (
     agentId: string,
     text: string,
@@ -87,7 +89,6 @@ export interface ComposerSendClient {
     file: UploadedFileAttachment | null;
     error: string | null;
   }>;
-  getLastServerInfoMessage: () => { features?: { uploadedImageAttachments?: boolean } } | null;
   sync?: SyncClient["sync"];
 }
 
@@ -252,6 +253,17 @@ function isQueuedDeliveryResult(result: unknown): boolean {
   );
 }
 
+function submittedTurnId(
+  input: Pick<
+    DispatchComposerAgentMessageInput,
+    "activeTurnBehavior" | "activeTurnId" | "stagedProviderSwitch"
+  >,
+): string | undefined {
+  return input.activeTurnBehavior === "steer" && !input.stagedProviderSwitch
+    ? input.activeTurnId
+    : undefined;
+}
+
 export async function dispatchComposerAgentMessage(
   input: DispatchComposerAgentMessageInput,
 ): Promise<void> {
@@ -262,14 +274,13 @@ export async function dispatchComposerAgentMessage(
   const timestamp = new Date();
   const sent = separateUploadedImages(wirePayload.attachments);
   const userMessage = createUserMessage({
+    author: input.client.getLastServerInfoMessage()?.userAuthor,
     clientMessageId,
     text: input.text,
     timestamp,
     images: [...wirePayload.images, ...sent.images],
     attachments: sent.attachments,
-    ...(input.activeTurnBehavior === "steer" && input.activeTurnId && !input.stagedProviderSwitch
-      ? { turnId: input.activeTurnId }
-      : {}),
+    turnId: submittedTurnId(input),
   });
   const pendingProviderSwitch = buildPendingProviderSwitch(input, clientMessageId, timestamp);
   input.submission.begin(
