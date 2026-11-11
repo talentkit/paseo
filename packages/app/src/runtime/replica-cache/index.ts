@@ -1,4 +1,5 @@
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
+import { UserMessageAuthorSchema } from "@getpaseo/protocol/user-message-author";
 import { findMountedWindowStart } from "@/agent-stream/history-window";
 import { z } from "zod";
 import {
@@ -21,6 +22,7 @@ import {
   type WorkspaceDescriptor,
 } from "@/stores/session-store";
 import {
+  createUserMessage,
   isUnreconciledLocalUserMessage,
   type AgentToolCallData,
   type StreamItem,
@@ -135,6 +137,7 @@ const StoredTimelineItemSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     ...TimelineItemBaseShape,
     kind: z.literal("user_message"),
+    author: UserMessageAuthorSchema.optional(),
     clientMessageId: z.string().optional(),
     messageId: z.string().optional(),
     text: z.string(),
@@ -367,6 +370,9 @@ const StoredWorkspaceSchema = z.strictObject({
   labels: z.array(z.string()).optional(),
   // Require metadata so older rows written before metadata was cached invalidate the workspace cursor.
   metadata: z.record(z.string(), z.unknown() as z.ZodType<JsonValue>),
+  // Required for the same reason as `links`: a row cached before participants existed would
+  // paint no faces and never recover, because its cursor is current on reconnect.
+  participants: z.array(UserMessageAuthorSchema),
   status: z.enum(["needs_input", "failed", "running", "waiting", "attention", "done"]),
   statusEnteredAt: IsoDateSchema.nullable(),
   // Required, with null for a daemon that does not send it: a row cached without the key would
@@ -546,6 +552,7 @@ function serializeTimelineItem(item: StreamItem): StoredTimelineItem | null {
     case "user_message":
       return {
         ...base,
+        ...(item.author ? { author: item.author } : {}),
         kind: item.kind,
         ...(item.clientMessageId ? { clientMessageId: item.clientMessageId } : {}),
         ...(item.messageId ? { messageId: item.messageId } : {}),
@@ -675,14 +682,14 @@ function deserializeBuiltinTimelineItem(
   };
   switch (item.kind) {
     case "user_message":
-      return {
+      return createUserMessage({
         ...base,
         id: storedUserMessageRowId(item),
-        kind: item.kind,
-        ...(item.clientMessageId ? { clientMessageId: item.clientMessageId } : {}),
-        ...(item.messageId ? { messageId: item.messageId } : {}),
+        author: item.author,
+        clientMessageId: item.clientMessageId,
+        messageId: item.messageId,
         text: item.text,
-      };
+      });
     case "assistant_message":
       return {
         ...base,
@@ -885,6 +892,7 @@ function serializeWorkspace(workspace: WorkspaceDescriptor): StoredWorkspace {
     pinnedAt: workspace.pinnedAt ?? null,
     labels: workspace.labels,
     metadata: workspace.metadata ?? {},
+    participants: workspace.participants ?? [],
     status: workspace.status,
     statusEnteredAt: workspace.statusEnteredAt?.toISOString() ?? null,
     waitingOn: workspace.waitingOn ?? null,

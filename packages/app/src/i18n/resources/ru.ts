@@ -1394,6 +1394,7 @@ export const ru: TranslationResources = {
         labels: "Метки",
         waitingCount: "Число ожидаемых",
         heartbeats: "Периодические сигналы",
+        participants: "Участники",
         diff: "Статистика изменений",
         timestamp: "Последняя активность",
       },
@@ -3366,6 +3367,16 @@ export const ru: TranslationResources = {
       },
     },
     host: {
+      userAvatars: {
+        initials: "Инициалы",
+        edit: "Изменить шаблон URL аватара",
+        title: "Аватары в сообщениях",
+        url: "Шаблон URL аватара",
+        info: "Используйте {username} в HTTP- или HTTPS-ссылке на изображение. Оставьте поле пустым для отображения инициалов.",
+        invalidUrl:
+          "Введите HTTP- или HTTPS-ссылку или оставьте поле пустым для отображения инициалов.",
+        saved: "Настройки аватаров сохранены",
+      },
       password: {
         guidance:
           "Удалите этот хост и добавьте его снова с паролем, который запрашивает этот демон.",

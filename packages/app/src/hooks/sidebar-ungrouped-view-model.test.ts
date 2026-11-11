@@ -29,6 +29,7 @@ function ws(
     archiveHasUncommittedChanges: null,
     archiveUnpushedCommitCount: null,
     scripts: [],
+    participants: [],
     hasRunningScripts: false,
     ...input,
   };

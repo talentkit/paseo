@@ -47,6 +47,7 @@ import type {
   WorkspaceLinkPayload,
   WorkspaceProjectDescriptorPayload,
 } from "@getpaseo/protocol/messages";
+import type { UserMessageAuthor } from "@getpaseo/protocol/user-message-author";
 import {
   normalizeWorkspaceOpaqueId,
   normalizeWorkspacePath,
@@ -144,6 +145,8 @@ export interface WorkspaceDescriptor {
   pinnedAt?: string | null;
   labels?: string[];
   metadata?: Record<string, JsonValue>;
+  /** Distinct humans who prompted this workspace, most recent first. */
+  participants?: UserMessageAuthor[];
   status: WorkspaceDescriptorPayload["status"];
   statusEnteredAt: Date | null;
   /** What the workspace's agents wait on in total. Absent from older daemons. */
@@ -161,18 +164,19 @@ export interface WorkspaceDescriptor {
   project?: ProjectPlacementPayload;
 }
 
+const EMPTY_PARTICIPANTS: UserMessageAuthor[] = [];
+
+function normalizeWorkspaceTimestamp(value: string | null | undefined): Date | null {
+  return value ? new Date(value) : null;
+}
+
 export function normalizeWorkspaceDescriptor(
   payload: WorkspaceDescriptorPayload,
 ): WorkspaceDescriptor {
-  const statusEnteredAtRaw = payload.statusEnteredAt;
-  const statusEnteredAt: Date | null =
-    typeof statusEnteredAtRaw === "string" && statusEnteredAtRaw.length > 0
-      ? new Date(statusEnteredAtRaw)
-      : null;
   return {
     // COMPAT(workspaceSortTimes): added in v0.13.0, remove after 2027-04-22.
-    createdAt: payload.createdAt ? new Date(payload.createdAt) : null,
-    lastUserMessageAt: payload.lastUserMessageAt ? new Date(payload.lastUserMessageAt) : null,
+    createdAt: normalizeWorkspaceTimestamp(payload.createdAt),
+    lastUserMessageAt: normalizeWorkspaceTimestamp(payload.lastUserMessageAt),
     id: normalizeWorkspaceOpaqueId(payload.id) ?? payload.id,
     projectId: payload.projectId,
     projectDisplayName: payload.projectDisplayName,
@@ -196,8 +200,10 @@ export function normalizeWorkspaceDescriptor(
     // COMPAT(workspaceLabels): old daemons omit assignments.
     labels: payload.labels ?? [],
     metadata: payload.metadata ?? {},
+    // COMPAT(promptParticipants): old daemons omit participants; remove after 2027-05-10.
+    participants: payload.participants ?? EMPTY_PARTICIPANTS,
     status: payload.status,
-    statusEnteredAt,
+    statusEnteredAt: normalizeWorkspaceTimestamp(payload.statusEnteredAt),
     waitingOn: payload.waitingOn,
     heartbeatCount: payload.heartbeatCount,
     archivingAt: payload.archivingAt ?? null,
@@ -409,6 +415,7 @@ export interface AgentFileExplorerState {
 }
 
 export interface DaemonServerInfo {
+  userAuthor?: ServerInfoStatusPayload["userAuthor"];
   serverId: string;
   hostname: string | null;
   version: string | null;
@@ -425,6 +432,7 @@ export interface DaemonServerInfo {
 export function toDaemonServerInfo(serverInfo: ServerInfoStatusPayload): DaemonServerInfo {
   return {
     serverId: serverInfo.serverId,
+    ...(serverInfo.userAuthor ? { userAuthor: serverInfo.userAuthor } : {}),
     hostname: serverInfo.hostname ?? null,
     version: serverInfo.version ?? null,
     ...(serverInfo.machineKind !== undefined ? { machineKind: serverInfo.machineKind } : {}),
@@ -1041,6 +1049,13 @@ function areServerInfoAuthFieldsEqual(
   );
 }
 
+function areUserAuthorsEqual(
+  current: DaemonServerInfo["userAuthor"],
+  next: DaemonServerInfo["userAuthor"],
+): boolean {
+  return current?.username === next?.username && current?.avatarUrl === next?.avatarUrl;
+}
+
 function isSessionServerInfoUnchanged(input: {
   currentServerInfo: SessionState["serverInfo"] | undefined;
   nextHostname: string | null;
@@ -1053,6 +1068,7 @@ function isSessionServerInfoUnchanged(input: {
   nextPermissions: ServerInfoStatusPayload["permissions"] | undefined;
   nextCapabilities: ServerCapabilities | undefined;
   nextFeatures: ServerInfoStatusPayload["features"] | undefined;
+  nextUserAuthor: DaemonServerInfo["userAuthor"];
   nextServerId: string;
 }): boolean {
   const { currentServerInfo } = input;
@@ -1068,6 +1084,7 @@ function isSessionServerInfoUnchanged(input: {
     prevVersion === input.nextVersion &&
     prevMachineKind === input.nextMachineKind &&
     currentServerInfo.desktopManaged === input.nextDesktopManaged &&
+    areUserAuthorsEqual(currentServerInfo.userAuthor, input.nextUserAuthor) &&
     areServerInfoAuthFieldsEqual(currentServerInfo, input) &&
     areServerCapabilitiesEqual(currentServerInfo.capabilities, input.nextCapabilities) &&
     areServerInfoFeaturesEqual(currentServerInfo.features, input.nextFeatures)
@@ -1214,6 +1231,7 @@ export const useSessionStore = create<SessionStore>()(
           const nextPermissions = info.permissions;
           const nextCapabilities = info.capabilities;
           const nextFeatures = info.features;
+          const nextUserAuthor = info.userAuthor;
 
           if (
             isSessionServerInfoUnchanged({
@@ -1228,6 +1246,7 @@ export const useSessionStore = create<SessionStore>()(
               nextPermissions,
               nextCapabilities,
               nextFeatures,
+              nextUserAuthor,
               nextServerId: info.serverId,
             })
           ) {
@@ -1260,6 +1279,7 @@ export const useSessionStore = create<SessionStore>()(
                   ...(nextPermissions ? { permissions: nextPermissions } : {}),
                   ...(nextCapabilities ? { capabilities: nextCapabilities } : {}),
                   ...(nextFeatures ? { features: nextFeatures } : {}),
+                  ...(nextUserAuthor ? { userAuthor: nextUserAuthor } : {}),
                 },
               },
             },

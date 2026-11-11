@@ -207,6 +207,10 @@ function createFakeSendClient(
     calls,
     uploadCalls,
     getLastServerInfoMessage: () => ({
+      status: "server_info",
+      serverId: "host",
+      hostname: null,
+      version: null,
       features: { uploadedImageAttachments: options.uploadedImageAttachments ?? true },
     }),
     sendAgentMessage: async (agentId, text, opts) => {

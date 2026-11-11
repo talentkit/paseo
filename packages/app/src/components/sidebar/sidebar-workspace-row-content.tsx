@@ -20,6 +20,8 @@ import {
   WorkspaceMetaRow,
   type WorkspaceServiceSummary,
 } from "@/components/sidebar/workspace-meta-row";
+import { showsProjectOnMetaRow } from "@/components/sidebar/workspace-meta-row/meta-items";
+import { useSidebarMetaPreferences } from "@/components/sidebar/display-preferences/model";
 import { WorkspaceHoverCard } from "@/components/workspace-hover-card";
 import { isHoverPointer } from "@/components/ui/menu/menu-pointer";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
@@ -46,6 +48,7 @@ import {
 import { shouldRenderSyncedStatusLoader } from "@/utils/status-loader";
 import { StatusRing } from "@/components/status-ring";
 import { StatusWaitingRing } from "@/components/status-ring/waiting";
+import { SidebarParticipantHeads } from "@/components/sidebar/sidebar-participant-heads";
 import { resolveSidebarWorkspacePrimaryLabel } from "@/components/sidebar/sidebar-workspace-title";
 import { DensityIcon } from "@/components/ui/density-icon";
 import { SCRIM_WIDTH, TrailingActionScrim } from "@/components/ui/trailing-action-scrim";
@@ -154,6 +157,7 @@ export type SidebarWorkspaceRowSubject = Pick<
   | "labels"
   | "waitingOn"
   | "heartbeatCount"
+  | "participants"
   | "prHint"
 >;
 
@@ -206,6 +210,12 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
     settings: { workspaceTitleSource },
   } = useAppSettings();
   const workspaceLabel = resolveSidebarWorkspacePrimaryLabel({ workspace, workspaceTitleSource });
+  const participantHeads = useRowParticipantHeads({
+    participants: workspace.participants,
+    leadingProjectName,
+    backdrop,
+    isHovered,
+  });
   // The workspace carries label names; their colors live in its host's catalog, so the row is
   // where the two meet — the meta line is handed finished definitions.
   const labels = useWorkspaceLabelDefinitions(workspace.serverId, workspace.labels);
@@ -269,6 +279,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
               waitingOn={workspace.waitingOn}
               heartbeatCount={workspace.heartbeatCount}
             >
+              {participantHeads.title}
               {children}
             </WorkspaceTitleTrailing>
           </View>
@@ -281,18 +292,52 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
               serviceSummary={serviceSummary}
               labels={labels}
               workspace={workspace}
+              trailing={participantHeads.meta}
             />
           </View>
         </View>
       </View>
-      {!isSelectionMode && showShortcutBadge && shortcutNumber !== null ? (
-        <View style={styles.shortcutBadgeOverlay} pointerEvents="none">
-          <SidebarWorkspaceShortcutBadge number={shortcutNumber} />
-        </View>
-      ) : null}
+      <WorkspaceRowShortcut
+        isSelectionMode={isSelectionMode}
+        showShortcutBadge={showShortcutBadge}
+        shortcutNumber={shortcutNumber}
+      />
     </View>
   );
 });
+
+/**
+ * The row's participant heads, on the one line that draws them. A row whose second line leads with
+ * the project has room for them there, which gives the title its line back. Everywhere else they
+ * stay beside the title.
+ */
+function useRowParticipantHeads({
+  participants,
+  leadingProjectName,
+  backdrop,
+  isHovered,
+}: {
+  participants: SidebarWorkspaceRowSubject["participants"];
+  leadingProjectName: string | null;
+  backdrop: SidebarSurfaceBackdrop;
+  isHovered: boolean;
+}): { title: ReactNode; meta: ReactNode } {
+  const {
+    settings: { sidebarParticipantHeads },
+  } = useAppSettings();
+  const { rowItems } = useSidebarMetaPreferences();
+  if (!sidebarParticipantHeads) return { title: null, meta: null };
+  const onMetaLine = showsProjectOnMetaRow({ projectName: leadingProjectName, visible: rowItems });
+  const heads = (
+    <SidebarParticipantHeads
+      participants={participants}
+      backdrop={backdrop}
+      hidden={isHovered}
+      line={onMetaLine ? "meta" : "title"}
+    />
+  );
+  return onMetaLine ? { title: null, meta: heads } : { title: heads, meta: null };
+}
 
 /** How the row's state weighs its title, leading visual and meta line. */
 function useRowTextStyles({
@@ -363,6 +408,23 @@ function WorkspaceTitleTrailing({
         </View>
       ) : null}
       <View style={sidebarWorkspaceRowStyles.rowRight}>{children}</View>
+    </View>
+  );
+}
+
+function WorkspaceRowShortcut({
+  isSelectionMode,
+  showShortcutBadge,
+  shortcutNumber,
+}: {
+  isSelectionMode: boolean;
+  showShortcutBadge: boolean;
+  shortcutNumber: number | null;
+}) {
+  if (isSelectionMode || !showShortcutBadge || shortcutNumber === null) return null;
+  return (
+    <View style={styles.shortcutBadgeOverlay} pointerEvents="none">
+      <SidebarWorkspaceShortcutBadge number={shortcutNumber} />
     </View>
   );
 }

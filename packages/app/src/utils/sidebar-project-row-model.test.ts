@@ -36,6 +36,7 @@ function workspace(overrides: Partial<SidebarWorkspaceEntry> = {}): SidebarWorks
     heartbeatCount: 0,
     createdAt: null,
     lastUserMessageAt: null,
+    participants: [],
     ...overrides,
     archivingAt: overrides.archivingAt ?? null,
   };

@@ -1,4 +1,6 @@
 import { LRUCache } from "lru-cache";
+import type { UserMessageAuthor } from "@getpaseo/protocol/user-message-author";
+import { readProxyUser, userAuthorWithAvatar, withUserAvatars } from "./user-identity.js";
 import {
   FrameTransport,
   FrameTransportProtocolError,
@@ -228,6 +230,7 @@ interface SocketDetachDetails {
 }
 
 interface PendingConnection {
+  userAuthor?: UserMessageAuthor;
   connectionLogger: pino.Logger;
   helloTimeout: ReturnType<typeof setTimeout> | null;
   identity: WebSocketConnectionIdentity;
@@ -253,6 +256,7 @@ interface WebSocketConnectionIdentity {
 }
 
 interface WebSocketServerConfig {
+  userIdentityProxySecret?: string;
   allowedOrigins?: Set<string>;
   hostnames?: HostnamesConfig;
   getAllowedOrigins?: () => Set<string>;
@@ -594,6 +598,7 @@ type SessionConnection = ReconnectableSessionConnection | PluginSessionConnectio
 
 interface SocketSessionOptions {
   principalId: string;
+  userAuthor?: UserMessageAuthor;
   sourceId?: string;
   clientId: string;
   appVersion: string | null;
@@ -873,7 +878,7 @@ export class VoiceAssistantWebSocketServer {
     paseoHome: string,
     daemonConfigStore: DaemonConfigStore,
     mcpBaseUrl: string | null,
-    wsConfig: WebSocketServerConfig,
+    private readonly wsConfig: WebSocketServerConfig,
     workspaceAutoName: WorkspaceAutoName,
     private readonly workspaceRuntimeStore: WorkspaceRuntimeStore,
     auth?: DaemonAuthConfig,
@@ -1118,8 +1123,13 @@ export class VoiceAssistantWebSocketServer {
       providerSnapshotManager: this.providerSnapshotManager,
       updateProviderRegistry: (state) => this.agentManager.updateProviderRegistry(state),
     });
+    let userAvatarUrl = this.daemonConfigStore.get().userAvatarUrl;
     const unsubscribeChange = this.daemonConfigStore.onChange((config) => {
       this.broadcastDaemonConfigChanged(config);
+      if (config.userAvatarUrl !== userAvatarUrl) {
+        userAvatarUrl = config.userAvatarUrl;
+        this.broadcastCapabilitiesUpdate();
+      }
     });
     this.unsubscribeDaemonConfigChange = () => {
       unsubscribeProviderConfig();
@@ -1371,7 +1381,15 @@ export class VoiceAssistantWebSocketServer {
         };
       }
 
-      await this.attachSocket(ws, request, undefined, false, preAdmitted);
+      await this.attachSocket(
+        ws,
+        request,
+        undefined,
+        false,
+        preAdmitted,
+        undefined,
+        readProxyUser(request.headers, this.wsConfig.userIdentityProxySecret),
+      );
     } finally {
       ws.resume();
     }
@@ -1665,7 +1683,15 @@ export class VoiceAssistantWebSocketServer {
 
     let payload: string;
     try {
-      payload = JSON.stringify(message);
+      // Delivery grants belong to the original message object. Decorate only after admission.
+      payload = JSON.stringify(
+        message.type === "session"
+          ? {
+              ...message,
+              message: withUserAvatars(message.message, this.daemonConfigStore.get().userAvatarUrl),
+            }
+          : message,
+      );
     } catch (err) {
       this.logger.warn({ err }, "ws_serialize_failed");
       return null;
@@ -1881,6 +1907,7 @@ export class VoiceAssistantWebSocketServer {
     allowDuringStartup = false,
     admission: SessionAdmission | null = null,
     initialHello?: WSHelloMessage,
+    userAuthor?: UserMessageAuthor,
   ): Promise<void> {
     if (
       this.connectionLifecycle === "stopping" ||
@@ -1902,6 +1929,7 @@ export class VoiceAssistantWebSocketServer {
     const connectionLogger = this.logger.child(toConnectionLogFields(identity));
 
     const pending: PendingConnection = {
+      userAuthor,
       connectionLogger,
       helloTimeout: null,
       identity,
@@ -1953,6 +1981,7 @@ export class VoiceAssistantWebSocketServer {
     lifecycle: { kind: "reconnectable" } | { kind: "ephemeral-plugin"; pluginId: string };
     admission: SessionAdmission;
     identity: WebSocketConnectionIdentity;
+    userAuthor?: UserMessageAuthor;
   }): SessionConnection {
     const {
       ws,
@@ -1971,6 +2000,7 @@ export class VoiceAssistantWebSocketServer {
 
     const session = this.createSocketSession({
       principalId: admission.principalId,
+      userAuthor: params.userAuthor,
       clientId,
       appVersion,
       clientCapabilities,
@@ -2047,6 +2077,7 @@ export class VoiceAssistantWebSocketServer {
         admission.principalId,
         clientId,
         admission.authMethod ?? "unprotected",
+        params.userAuthor,
       ),
       clientId,
       clientType,
@@ -2070,6 +2101,7 @@ export class VoiceAssistantWebSocketServer {
 
   private createSocketSession(options: SocketSessionOptions): Session {
     return new Session({
+      userAuthor: options.userAuthor,
       connectedHosts: this.connectedHosts,
       tunnelManager: this.tunnelManager ?? undefined,
       getSourceLocalEndpoint: (source) => this.socketLocalEndpoints.get(source),
@@ -2335,6 +2367,7 @@ export class VoiceAssistantWebSocketServer {
       admitted.principalId,
       clientId,
       admitted.authMethod ?? "unprotected",
+      pending.userAuthor,
     );
     const existing = pluginId ? undefined : this.externalSessionsByKey.get(sessionKey);
     if (existing) {
@@ -2356,6 +2389,7 @@ export class VoiceAssistantWebSocketServer {
       lifecycle: pluginId ? { kind: "ephemeral-plugin", pluginId } : { kind: "reconnectable" },
       admission: admitted,
       identity: pending.identity,
+      userAuthor: pending.userAuthor,
     });
     connection.permissionCeiling = message.sessionPermissions;
     connection.session.setRouted(message.routed === true);
@@ -2569,6 +2603,10 @@ export class VoiceAssistantWebSocketServer {
     const passwordStatus = this.passwordStore.getStatus();
     return {
       status: "server_info",
+      userAuthor: userAuthorWithAvatar(
+        session.getUserAuthor(),
+        this.daemonConfigStore.get().userAvatarUrl,
+      ),
       protocolVersion: WS_PROTOCOL_VERSION,
       serverId: this.serverId,
       hostname: getHostName(),
@@ -2698,6 +2736,7 @@ export class VoiceAssistantWebSocketServer {
         skillManagement: true,
         // COMPAT(idleRuntimeCleanupSetting): added in v0.13.0, remove gate after 2027-04-26.
         idleRuntimeCleanupSetting: true,
+        userAvatarSettings: true,
         resumeOnStartupSetting: true,
         // COMPAT(metadataGenerationInstructions): added in v0.18.0, remove gate after 2027-06-01.
         metadataGenerationInstructions: true,
@@ -4220,10 +4259,11 @@ function sessionConnectionKey(
   principalId: string,
   clientId: string,
   authMethod: SessionAuthMethod,
+  author?: UserMessageAuthor,
 ): string {
   const trustScope =
     authMethod === "local_credential" || authMethod === "hub" ? authMethod : "remote";
-  return JSON.stringify([principalId, trustScope, clientId]);
+  return JSON.stringify([principalId, trustScope, clientId, author?.username]);
 }
 
 function toConnectionLogFields(identity: WebSocketConnectionIdentity): Record<string, string> {

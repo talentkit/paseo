@@ -69,6 +69,7 @@ function makeEntry(id: string): SidebarWorkspaceEntry {
     background: false,
     labels: [],
     scripts: [],
+    participants: [],
     hasRunningScripts: false,
     archiveHasUncommittedChanges: null,
     archiveUnpushedCommitCount: null,

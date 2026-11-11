@@ -29,6 +29,7 @@ import Server from "lucide-react-native/icons/server";
 import Settings2 from "lucide-react-native/icons/settings-2";
 import Tag from "lucide-react-native/icons/tag";
 import Type from "lucide-react-native/icons/type";
+import Users from "lucide-react-native/icons/users";
 import {
   iconButtonChromeHitSlop,
   useIconButtonChromeGlyphSize,
@@ -136,6 +137,9 @@ const CHECKS_DISPLAY_ICONS: Record<SidebarChecksDisplay, OptionIcon> = {
   icon: ThemedCircleCheck,
   none: withUnistyles(EyeOff),
 };
+
+/** The row's own mark for this: a group of people, matching the stack it switches. */
+const PARTICIPANT_HEADS_ICON = withUnistyles(Users);
 
 const TRAILING_ICONS: Record<SidebarTrailingChoice, OptionIcon> = {
   diff: withUnistyles(Diff),
@@ -723,6 +727,15 @@ function ShowPage({ preferences }: { preferences: Preferences }): ReactElement {
           testID={`sidebar-row-item-${item}`}
         />
       ))}
+      <OptionItem
+        value="participants"
+        icon={PARTICIPANT_HEADS_ICON}
+        label={t("sidebar.display.show.participants")}
+        selected={preferences.showParticipantHeads}
+        closeOnSelect={false}
+        onSelect={preferences.toggleParticipantHeads}
+        testID="sidebar-participant-heads-toggle"
+      />
       <ChecksSubTrigger />
       {preferences.pluginRowBadgeItems.length > 0 ? (
         <MenuSeparator testID="sidebar-plugin-row-badge-items-separator" />

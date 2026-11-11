@@ -1,3 +1,4 @@
+import type { ServerInfoStatusPayload } from "@getpaseo/protocol/messages";
 import type { SelectedFile } from "@/attachments/selected-file";
 import { prepareImageAttachmentsForSend, withRetainedAttachments } from "@/attachments/service";
 import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
@@ -58,6 +59,7 @@ export interface AttachmentPersister {
 }
 
 export interface ComposerSendClient {
+  getLastServerInfoMessage: () => ServerInfoStatusPayload | null;
   sendAgentMessage: (
     agentId: string,
     text: string,
@@ -88,7 +90,6 @@ export interface ComposerSendClient {
     file: UploadedFileAttachment | null;
     error: string | null;
   }>;
-  getLastServerInfoMessage: () => { features?: { uploadedImageAttachments?: boolean } } | null;
   sync?: SyncClient["sync"];
 }
 
@@ -286,6 +287,7 @@ export async function dispatchComposerAgentMessage(
     text: input.text,
   });
   const userMessage = createUserMessage({
+    author: input.client.getLastServerInfoMessage()?.userAuthor,
     clientMessageId,
     text: input.text,
     timestamp,

@@ -83,6 +83,7 @@ function createSlowRequestHarness(options?: {
     })),
   };
   const daemonConfigStore = {
+    get: () => ({ userAvatarUrl: "" }),
     onApply: vi.fn(() => () => {}),
     onChange: vi.fn(() => () => {}),
   };

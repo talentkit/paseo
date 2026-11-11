@@ -1411,6 +1411,7 @@ export const es: TranslationResources = {
         labels: "Etiquetas",
         waitingCount: "Recuento de espera",
         heartbeats: "Latidos",
+        participants: "Participantes",
         diff: "Estadísticas de cambios",
         timestamp: "Última actividad",
       },
@@ -3372,6 +3373,15 @@ export const es: TranslationResources = {
       },
     },
     host: {
+      userAvatars: {
+        initials: "Iniciales",
+        edit: "Editar patrón de URL del avatar",
+        title: "Avatares de mensajes",
+        url: "Patrón de URL del avatar",
+        info: "Usa {username} en una URL de imagen HTTP o HTTPS. Déjalo vacío para mostrar las iniciales.",
+        invalidUrl: "Introduce una URL HTTP o HTTPS, o déjalo vacío para usar iniciales.",
+        saved: "Configuración de avatares guardada",
+      },
       password: {
         guidance: "Elimina este host y vuelve a añadirlo con la contraseña que pide este daemon.",
       },

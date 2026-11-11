@@ -631,6 +631,7 @@ function resolveStaticLoadConfigSettings(
     browserToolsEnabled: tools.groups.browser,
     autoArchiveAfterMerge: persisted.daemon?.autoArchiveAfterMerge ?? false,
     appendSystemPrompt: resolveAppendSystemPrompt(persisted),
+    userAvatarUrl: persisted.daemon?.userAvatarUrl,
     ...resolveProfileLists(persisted),
     hostnames: mergeHostnames([
       persisted.daemon?.hostnames,
@@ -663,6 +664,7 @@ export type ResolvedDaemonSettings = Pick<
   | "autoArchiveAfterMerge"
   | "enableTerminalAgentHooks"
   | "appendSystemPrompt"
+  | "userAvatarUrl"
   | "terminalProfiles"
   | "agentProfiles"
   | "skillSelection"
@@ -718,6 +720,7 @@ export function resolveConfigFromPersisted(
     deprecatedConfigWarnings: collectDeprecatedConfigWarnings(env, persisted),
     webUi: resolveWebUiConfig(paseoHome, env, cli, persisted),
     auth: resolveAuthConfig(env, persisted),
+    userIdentityProxySecret: env.PASEO_USER_IDENTITY_PROXY_SECRET?.trim() || undefined,
     openai,
     speech,
     voiceLlmProvider: voiceLlm.provider,
