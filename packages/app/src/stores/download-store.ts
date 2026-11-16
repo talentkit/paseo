@@ -4,12 +4,7 @@ import type { HostProfile } from "@/types/host-connection";
 import { buildDaemonWebSocketUrl } from "@/utils/daemon-endpoints";
 import { isWeb } from "@/constants/platform";
 import { i18n } from "@/i18n/i18next";
-import {
-  resolveLocalTargetFile,
-  saveBrowserBlob,
-  shareLocalFile,
-  writeLocalFile,
-} from "@/utils/save-local-file";
+import { resolveLocalTargetFile, shareLocalFile, writeLocalFile } from "@/utils/save-local-file";
 
 interface DownloadProgress {
   percent: number;
@@ -149,11 +144,15 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
         throw new Error(i18n.t("downloads.hostUnavailable"));
       }
 
-      const downloadUrl = buildDownloadUrl(downloadTarget.baseUrl, tokenResponse.token);
+      const downloadUrl = new URL("/api/files/download", downloadTarget.baseUrl);
+      downloadUrl.searchParams.set("token", tokenResponse.token);
+      const requestOptions = downloadTarget.authHeader
+        ? { headers: { Authorization: downloadTarget.authHeader } }
+        : undefined;
 
       if (isWeb) {
-        const file = await fetchDownload(fetchFile, downloadUrl);
-        saveBrowserBlob(file, resolvedFileName);
+        const bytes = await fetchDownloadBytes(fetchFile, downloadUrl, requestOptions);
+        await saveFile({ bytes, fileName: resolvedFileName, mimeType: tokenResponse.mimeType });
         get().completeDownload(id);
         return;
       }
@@ -161,11 +160,9 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       const downloadStartTime = Date.now();
       const targetFile = resolveLocalTargetFile(resolvedFileName);
       const downloadResumable = LegacyFileSystem.createDownloadResumable(
-        downloadUrl,
+        downloadUrl.toString(),
         targetFile.uri,
-        downloadTarget.authHeader
-          ? { headers: { Authorization: downloadTarget.authHeader } }
-          : undefined,
+        requestOptions,
         (data) => {
           const now = Date.now();
           const { totalBytesWritten, totalBytesExpectedToWrite } = data;
@@ -193,6 +190,10 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       const result = await downloadResumable.downloadAsync();
       if (!result) {
         throw new Error(i18n.t("downloads.cancelled"));
+      }
+      if (result.status !== 200) {
+        await LegacyFileSystem.deleteAsync(result.uri, { idempotent: true });
+        throw new Error(i18n.t("downloads.httpFailed", { status: result.status }));
       }
 
       get().completeDownload(id);
@@ -331,24 +332,20 @@ function resolveDaemonDownloadTarget(
   return { baseUrl, authHeader };
 }
 
-function buildDownloadUrl(baseUrl: string, token: string): string {
-  const url = new URL("/api/files/download", baseUrl);
-  url.searchParams.set("token", token);
-  return url.toString();
-}
-
-/**
- * Fetches the file instead of navigating to it. The app runs on another origin than the host
- * (paseo://app on desktop), so a link to the download URL navigates the whole window, and any
- * response that is not the file (a proxy's 401 page, a 404) replaces the app.
- */
-async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob> {
+async function fetchDownloadBytes(
+  fetchFile: typeof fetch,
+  downloadUrl: URL,
+  requestOptions: RequestInit | undefined,
+): Promise<Uint8Array> {
   let response: Response;
   try {
-    // Send the same cookies the host's WebSocket handshake sends, so a proxy in front of the
-    // host lets the download through. Refuse redirects: a proxy that redirects to a login page
-    // would otherwise be saved as the file.
-    response = await fetchFile(url, { credentials: "include", redirect: "error" });
+    // The single-use token authorizes this request. Browser-managed credentials can
+    // open a modal Basic auth prompt that blocks the entire Electron window.
+    response = await fetchFile(downloadUrl, {
+      credentials: "omit",
+      redirect: "error",
+      ...requestOptions,
+    });
   } catch {
     throw new Error(i18n.t("downloads.failed"));
   }
@@ -356,8 +353,7 @@ async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob
     throw new Error(i18n.t("downloads.httpFailed", { status: response.status }));
   }
   try {
-    // The body streams after the headers, so the connection can still drop here.
-    return await response.blob();
+    return new Uint8Array(await response.arrayBuffer());
   } catch {
     throw new Error(i18n.t("downloads.failed"));
   }
