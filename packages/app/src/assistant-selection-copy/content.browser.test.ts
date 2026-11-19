@@ -1241,6 +1241,39 @@ describe("math selection copy", () => {
     expect(crossing?.plainText).not.toContain("a + b + c");
   });
 
+  it.each([
+    {
+      name: "tight items",
+      markdown: "- First\n- Second\n\n5. Fifth\n6. Sixth",
+      expected: "- First\n- Second\n\n5. Fifth\n6. Sixth",
+    },
+    {
+      name: "an item after a nested list",
+      markdown: "- Outer\n    - Inner one\n    - Inner two\n- Next",
+      expected: "- Outer\n    - Inner one\n    - Inner two\n- Next",
+    },
+    {
+      name: "task items",
+      markdown: "- [x] Done\n- [ ] Open",
+      expected: "- [x] Done\n- [ ] Open",
+    },
+    {
+      name: "separate paragraphs in one item",
+      markdown: "- Opening\n\n    Conclusion\n- Next",
+      expected: "- Opening\n\n    Conclusion\n- Next",
+    },
+    {
+      name: "a paragraph after a nested list",
+      markdown: "- Opening\n\n    - Inner\n\n    Conclusion\n- Next",
+      expected: "- Opening\n\n    - Inner\n\n    Conclusion\n- Next",
+    },
+  ])("copies rendered lists without adding blank lines: $name", async ({ markdown, expected }) => {
+    const rendered = await renderMathMarkdown(markdown, "li");
+
+    const content = createAssistantSelectionClipboardContent(selectNodeContents(rendered));
+    expect(content?.plainText).toBe(expected);
+  });
+
   it("preserves Markdown link titles in selection copy while omitting native anchor title", async () => {
     const rendered = await renderMathMarkdown(
       'See [docs](https://docs.example.com "Reference") here.',

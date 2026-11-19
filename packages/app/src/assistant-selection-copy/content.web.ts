@@ -130,7 +130,7 @@ function createTurndown(flavor: "markdown" | "plain"): TurndownService {
     replacement: (content, node, options) => {
       const item = content
         .replace(/^\n+/, "")
-        .replace(/\n+$/, "\n")
+        .replace(/\n+$/, "")
         // Every non-empty line, so indented code lines stay inside the item.
         .replace(/\n(?=[^\n])/g, "\n    ");
       const parent = node.parentElement;
@@ -727,6 +727,16 @@ function restoreLinkTitles(container: HTMLElement): void {
   }
 }
 
+/**
+ * The renderer wraps an item's text in a paragraph. Left in place, the opening one adds a
+ * blank line to the list and hides the item's task checkbox from Turndown.
+ */
+function unwrapOpeningListParagraphs(container: HTMLElement): void {
+  for (const paragraph of container.querySelectorAll("li > p:first-child")) {
+    paragraph.replaceWith(...paragraph.childNodes);
+  }
+}
+
 function restoreMarkdownElements(container: HTMLElement): void {
   for (const ignored of container.querySelectorAll(
     `[${MARKDOWN_COPY_IGNORE_ATTRIBUTE}], ${KATEX_MATHML_SELECTOR}`,
@@ -789,6 +799,7 @@ function restoreMarkdownElements(container: HTMLElement): void {
   for (const element of presentational.toReversed()) {
     element.replaceWith(...element.childNodes);
   }
+  unwrapOpeningListParagraphs(container);
   // Turndown escapes line-start Markdown per text node, so text split by an unwrapped
   // element, such as `#` and ` for`, has to be one node to keep `# for` literal.
   container.normalize();
