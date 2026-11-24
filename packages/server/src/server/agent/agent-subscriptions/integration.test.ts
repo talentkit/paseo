@@ -507,7 +507,7 @@ describe("AgentSubscriptions integrated daemon regressions", () => {
       const worker = await daemon.startWorker(awaitingLead.id, "Subscribed worker", true);
       await until(() => worker.session.turns.length === 1);
 
-      // Give bgRoot a counted provider background task and prRoot a counted PR watch.
+      // Give bgRoot a provider shell, which does not keep it waiting, and prRoot a counted PR watch.
       bgRoot.session.push({
         type: "background_work",
         provider: "codex",
@@ -525,9 +525,10 @@ describe("AgentSubscriptions integrated daemon regressions", () => {
       });
       await until(
         () =>
-          daemon.manager.getAgentWaitingOn(bgRoot.id) === 1 &&
+          daemon.manager.getAgentBackgroundWorkSummary(bgRoot.id)?.count === 1 &&
           daemon.manager.getAgentWaitingOn(prRoot.id) === 1,
       );
+      expect(daemon.manager.getAgentWaitingOn(bgRoot.id)).toBe(0);
 
       const finishes: string[] = [];
       daemon.manager.setAgentAttentionCallback(({ agentId, reason }) => {

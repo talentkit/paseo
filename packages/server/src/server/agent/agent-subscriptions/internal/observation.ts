@@ -1,5 +1,4 @@
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
-import { countedBackgroundWork } from "@getpaseo/protocol/agent-state-bucket";
 import type { Logger } from "pino";
 import type { AgentManager } from "../../agent-manager.js";
 import type { AgentStorage } from "../../agent-storage.js";
@@ -114,7 +113,7 @@ export function createSubscriptionObservation(input: {
           return true;
         }
       }
-      if (countedBackgroundWork(agentManager.getAgentBackgroundWorkSummary(agentId)) > 0) {
+      if (agentManager.getAgentWaitingBackgroundWork(agentId) > 0) {
         return true;
       }
       if (agentManager.hasPendingActivity(agentId)) {

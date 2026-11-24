@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { countedBackgroundWork } from "@getpaseo/protocol/agent-state-bucket";
 import type { AgentBackgroundWorkSummary } from "@getpaseo/protocol/messages";
 
 export interface AgentBackgroundWorkInput {
@@ -174,16 +173,29 @@ export class AgentBackgroundWorkStore {
     };
   }
 
-  /** Agent IDs holding at least one background work item that counts as running. */
+  /** Agent IDs with a non-zero `waitingCount`. */
   listRunningAgentIds(): string[] {
     const candidates = new Set<string>([...this.providerItems.keys(), ...this.daemonItems.keys()]);
     const running: string[] = [];
     for (const agentId of candidates) {
-      if (countedBackgroundWork(this.summary(agentId)) > 0) {
+      if (this.waitingCount(agentId) > 0) {
         running.push(agentId);
       }
     }
     return running;
+  }
+
+  /**
+   * The work that keeps an idle agent waiting. Shells stay listed and stoppable, but a dev server
+   * or an abandoned script must not make a finished conversation look busy or hide its attention.
+   */
+  waitingCount(agentId: string): number {
+    const items = this.providerItems.get(agentId) ?? [];
+    const daemonItems = [...(this.daemonItems.get(agentId)?.values() ?? [])];
+    return (
+      items.filter((item) => item.kind !== "shell").length +
+      daemonItems.filter((work) => work.countsAsRunning).length
+    );
   }
 
   clear(agentId: string): AgentBackgroundWorkItem[] | null {

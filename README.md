@@ -13,6 +13,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 8. **WebSocket upgrade error handling.** Retains the daemon upgrade dispatcher from [upstream PR #6812](https://github.com/getpaseo/paseo/pull/6812), so malformed upgrade requests cannot stop the daemon. Upstream replaced the service proxy with tunnel providers; the fork keeps that replacement.
 9. **Downloads keep the app usable when authentication fails.** Browser and Electron downloads fetch the file before saving it, suppress browser login prompts, and reject HTTP errors or login redirects. Errors stay visible until dismissed. Native downloads also reject HTTP errors. Token-protected downloads support clients hosted on another origin.
 
+10. **Background scripts do not affect agent status.** Upstream shows an idle agent as Waiting while anything it started is still alive. Here, background shells do not count: a leftover dev server or script neither puts an agent, tab, workspace row or subagent in Waiting nor hides its finished marker. Monitors, pull request watches and awaited subagents still show Waiting. The Background tasks pill still lists live scripts and lets you stop them. See [agent status](docs/agent-lifecycle.md#states).
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>

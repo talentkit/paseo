@@ -128,11 +128,12 @@ describe("AgentBackgroundWorkStore", () => {
     expect(store.list("agent-a")).toHaveLength(1);
   });
 
-  test("listRunningAgentIds returns only agents with counted running background work", () => {
+  test("listRunningAgentIds returns only agents that wait on background work", () => {
     const store = new AgentBackgroundWorkStore();
     const stop = async () => {};
 
-    store.apply("agent-provider", [{ id: "bash-1", kind: "shell", description: null }], T0);
+    store.apply("agent-provider", [{ id: "monitor-1", kind: "monitor", description: null }], T0);
+    store.apply("agent-shell-only", [{ id: "bash-1", kind: "shell", description: null }], T0);
     store.apply("agent-empty", [], T0);
     store.setDaemonBackgroundWork({
       agentId: "agent-heartbeat-only",

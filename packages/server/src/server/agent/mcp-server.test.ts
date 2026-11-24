@@ -281,6 +281,7 @@ function buildAgentManagerSpies() {
     getAgent,
     getActiveCaller: vi.fn().mockReturnValue(null),
     getAgentBackgroundWorkSummary: vi.fn().mockReturnValue(undefined),
+    getAgentWaitingBackgroundWork: vi.fn().mockReturnValue(0),
     listAgentBackgroundWork: vi.fn().mockReturnValue([]),
     getAgentWaitingOn: vi.fn().mockReturnValue(0),
     getAgentLocalWaitingOn: vi.fn().mockReturnValue(0),
