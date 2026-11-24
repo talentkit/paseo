@@ -1426,7 +1426,8 @@ export class MockLoadTestAgentSession implements AgentSession {
         items: [
           {
             id: `${turn.turnId}:background-shell`,
-            kind: "shell",
+            // Not "shell": the waiting specs use this item, and shells do not make an agent wait.
+            kind: "monitor",
             description: `sleep ${Math.ceil(durationMs / 1000)}`,
             command: `sleep ${Math.ceil(durationMs / 1000)}`,
           },

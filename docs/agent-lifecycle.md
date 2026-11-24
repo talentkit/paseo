@@ -12,6 +12,8 @@ initializing → idle → running → idle (or error → closed)
 
 Each live agent in `AgentManager` carries a `lastStatus` of `initializing`, `idle`, `running`, or `error`. `closed` is the persisted, resumable state for an agent record that has no live provider runtime. State transitions persist to disk and stream to subscribed clients via WebSocket.
 
+After its turn ends, an agent shows Waiting while it has monitors, pull request watches or awaited subagents. In this fork, background shells do not count toward `waitingOn` (`AgentBackgroundWorkStore.waitingCount`), because an abandoned script would otherwise make a finished conversation look busy and hide its finished marker. Inspect and stop shells from the Background tasks pill. They still protect the provider runtime from idle cleanup and trigger a warning before archive.
+
 ## Daemon restart recovery
 
 Restart recovery is off by default. Enable `agents.resumeOnStartup` in host config or

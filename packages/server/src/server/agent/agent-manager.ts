@@ -172,7 +172,6 @@ import {
   type DaemonBackgroundWorkInput,
   type DaemonBackgroundWorkKey,
 } from "./background-work/index.js";
-import { countedBackgroundWork } from "@getpaseo/protocol/agent-state-bucket";
 import { withTimeout } from "../../utils/promise-timeout.js";
 import { buildSessionConfig, extractAttention } from "../persistence-hooks.js";
 
@@ -2408,13 +2407,12 @@ export class AgentManager {
   }
 
   /**
-   * Whatever the agent started and still waits to hear from: its counted background work plus the
-   * agents it awaits a finish notification from. Clients read this one number.
+   * Whatever the agent started and still waits to hear from: its background work other than
+   * shells, plus the agents it awaits a finish notification from. Clients read this one number.
    */
   getAgentWaitingOn(agentId: string): number {
     return (
-      countedBackgroundWork(this.backgroundWork.summary(agentId)) +
-      (this.awaitedAgents?.awaitedCount(agentId) ?? 0)
+      this.backgroundWork.waitingCount(agentId) + (this.awaitedAgents?.awaitedCount(agentId) ?? 0)
     );
   }
 

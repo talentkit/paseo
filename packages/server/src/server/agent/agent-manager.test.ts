@@ -17969,7 +17969,7 @@ test("folds provider background work and clears it when the agent closes", async
   expect(manager.getAgentBackgroundWorkSummary(snapshot.id)).toBeUndefined();
 });
 
-test("an agent is waiting on its counted background work plus the agents it awaits", async () => {
+test("an agent waits on monitors and the agents it awaits, but not on background shells", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-waiting-on-"));
   const storage = new AgentStorage(join(workdir, "agents"), logger);
   let activeSession: TestAgentSession | null = null;
@@ -18017,7 +18017,20 @@ test("an agent is waiting on its counted background work plus the agents it awai
   activeSession?.pushEvent({
     type: "background_work",
     provider: "codex",
-    items: [{ id: "bash-1", kind: "shell", description: "sleep 20" }],
+    items: [{ id: "bash-1", kind: "shell", description: "npm run dev" }],
+  });
+  await vi.waitFor(() =>
+    expect(manager.getAgentBackgroundWorkSummary(snapshot.id)).toMatchObject({ runningCount: 1 }),
+  );
+  expect(manager.getAgentWaitingOn(snapshot.id)).toBe(0);
+
+  activeSession?.pushEvent({
+    type: "background_work",
+    provider: "codex",
+    items: [
+      { id: "bash-1", kind: "shell", description: "npm run dev" },
+      { id: "monitor-1", kind: "monitor", description: "Watch the build" },
+    ],
   });
   await vi.waitFor(() => expect(manager.getAgentWaitingOn(snapshot.id)).toBe(1));
 

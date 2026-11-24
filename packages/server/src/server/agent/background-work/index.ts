@@ -173,6 +173,19 @@ export class AgentBackgroundWorkStore {
     };
   }
 
+  /**
+   * The work that keeps an idle agent waiting. Shells stay listed and stoppable, but a dev server
+   * or an abandoned script must not make a finished conversation look busy or hide its attention.
+   */
+  waitingCount(agentId: string): number {
+    const items = this.providerItems.get(agentId) ?? [];
+    const daemonItems = [...(this.daemonItems.get(agentId)?.values() ?? [])];
+    return (
+      items.filter((item) => item.kind !== "shell").length +
+      daemonItems.filter((work) => work.countsAsRunning).length
+    );
+  }
+
   clear(agentId: string): AgentBackgroundWorkItem[] | null {
     if (!this.providerItems.delete(agentId)) return null;
     return this.list(agentId);
