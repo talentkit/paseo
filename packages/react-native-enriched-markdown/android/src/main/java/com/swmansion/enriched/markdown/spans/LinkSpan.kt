@@ -14,7 +14,7 @@ import com.swmansion.enriched.markdown.utils.text.extensions.applyBlockStyleFont
 class LinkSpan(
   val url: String,
   private val onLinkPress: ((String, String) -> Unit)?,
-  private val onLinkLongPress: ((String) -> Unit)?,
+  private val onLinkLongPress: ((String, String) -> Unit)?,
   private val styleCache: SpanStyleCache,
   private val blockStyle: BlockStyle,
   private val context: Context,
@@ -40,9 +40,10 @@ class LinkSpan(
   fun onLongClick(widget: View): Boolean {
     longPressTriggered = true
 
-    onLinkLongPress?.invoke(url)
-      ?: (widget as? EnrichedMarkdownText)?.emitOnLinkLongPress(url)
-      ?: (widget as? EnrichedMarkdownInternalText)?.dispatchLinkLongPress(url)
+    val sourceType = if (recognizedInlineCodeLink) "inline-code" else if (recognizedLink) "text" else "markdown"
+    onLinkLongPress?.invoke(url, sourceType)
+      ?: (widget as? EnrichedMarkdownText)?.emitOnLinkLongPress(url, sourceType)
+      ?: (widget as? EnrichedMarkdownInternalText)?.dispatchLinkLongPress(url, sourceType)
 
     return true
   }

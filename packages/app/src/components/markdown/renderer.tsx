@@ -325,7 +325,7 @@ function linkModeOf({ kind }: ReadMarkdownLink): LinkMode {
 
 /** The text view, with the link menu's native gestures. */
 function MarkdownText(props: ComponentProps<typeof ThemedMarkdown> & { markdown: string }) {
-  const linkMenuGestures = useLinkMenuLongPress(props.markdown);
+  const linkMenuGestures = useLinkMenuLongPress();
   return <ThemedMarkdown {...props} {...linkMenuGestures} />;
 }
 

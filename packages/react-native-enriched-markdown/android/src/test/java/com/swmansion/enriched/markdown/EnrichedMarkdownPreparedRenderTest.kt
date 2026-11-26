@@ -392,7 +392,7 @@ class EnrichedMarkdownPreparedRenderTest {
     val view =
       createView(h, 501, markdown, style).apply {
         setOnLinkPressCallback { url, sourceType -> pressed.add(url to sourceType) }
-        setOnLinkLongPressCallback { url -> longPressed.add(url) }
+        setOnLinkLongPressCallback { url, _ -> longPressed.add(url) }
       }
     view.commitProps()
 

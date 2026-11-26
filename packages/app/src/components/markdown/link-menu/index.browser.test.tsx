@@ -48,10 +48,10 @@ function describeLink(link: LinkMenuLink) {
   return { kind: "link" as const, linkKind: "web" as const, url: link.url, workspace: null };
 }
 
-function renderMarkdownLinks(markdown: string) {
+function renderMarkdownLinks() {
   let textView: TextViewProps = null;
   function TextView() {
-    textView = useLinkMenuLongPress(markdown);
+    textView = useLinkMenuLongPress();
     return null;
   }
   flushSync(() => {
@@ -85,20 +85,17 @@ function menuDistanceFrom(x: number, y: number) {
 }
 
 it.each([
-  ["a web link", "[docs](https://example.com/docs)", "https://example.com/docs", "markdown"],
-  ["a workspace file path", "See src/app.ts:12", "src/app.ts:12", "text"],
-  ["a file path in inline code", "See `src/app.ts:12`", "src/app.ts:12", "inline-code"],
-] as const)(
-  "opens the menu for %s where it was right-clicked",
-  async (_, markdown, url, sourceType) => {
-    const view = renderMarkdownLinks(markdown);
+  ["a web link", "https://example.com/docs", "markdown"],
+  ["a workspace file path", "src/app.ts:12", "text"],
+  ["a file path in inline code", "src/app.ts:12", "inline-code"],
+] as const)("opens the menu for %s where it was right-clicked", async (_, url, sourceType) => {
+  const view = renderMarkdownLinks();
 
-    view.rightClick({ url, sourceType, pageX: 320, pageY: 240 });
+  view.rightClick({ url, sourceType, pageX: 320, pageY: 240 });
 
-    expect(described).toEqual([{ url, sourceType }]);
-    await expect.poll(() => menuDistanceFrom(320, 240)).toBeLessThan(16);
-  },
-);
+  expect(described).toEqual([{ url, sourceType }]);
+  await expect.poll(() => menuDistanceFrom(320, 240)).toBeLessThan(16);
+});
 
 let missingMenuRoot = false;
 function markMissingMenuRoot() {
@@ -129,7 +126,7 @@ it("does not mount a menu root around children while closed, and unmounts its su
     return null;
   }
   function TextViewProbe() {
-    textView = useLinkMenuLongPress("[docs](https://example.com/docs)");
+    textView = useLinkMenuLongPress();
     return null;
   }
   const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

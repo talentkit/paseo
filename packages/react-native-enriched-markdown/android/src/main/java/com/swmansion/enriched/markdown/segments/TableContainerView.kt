@@ -63,7 +63,7 @@ class TableContainerView(
   var allowFontScaling = true
   var maxFontSizeMultiplier = 0f
   var onLinkPress: ((String, String) -> Unit)? = null
-  var onLinkLongPress: ((String) -> Unit)? = null
+  var onLinkLongPress: ((String, String) -> Unit)? = null
   var selectionMenuConfig: SelectionMenuConfig = SelectionMenuConfig()
   var selectable: Boolean = true
     private set

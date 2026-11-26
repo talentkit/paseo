@@ -35,7 +35,7 @@ class EnrichedMarkdownInternalText
     var lastElementMarginBottom: Float = 0f
 
     var onLinkPressCallback: ((String, String) -> Unit)? = null
-    var onLinkLongPressCallback: ((String) -> Unit)? = null
+    var onLinkLongPressCallback: ((String, String) -> Unit)? = null
 
     internal fun dispatchLinkPress(
       url: String,
@@ -44,8 +44,11 @@ class EnrichedMarkdownInternalText
       onLinkPressCallback?.invoke(url, sourceType)
     }
 
-    internal fun dispatchLinkLongPress(url: String) {
-      onLinkLongPressCallback?.invoke(url)
+    internal fun dispatchLinkLongPress(
+      url: String,
+      sourceType: String,
+    ) {
+      onLinkLongPressCallback?.invoke(url, sourceType)
     }
 
     private val checkboxTouchHelper = CheckboxTouchHelper(this)

@@ -87,17 +87,14 @@ export function LinkMenu({
  * Long press and right click on a link, for the native text view. Web links open the menu
  * themselves, from their own right click.
  */
-export function useLinkMenuLongPress(markdown: string) {
+export function useLinkMenuLongPress() {
   const open = useOpenLinkMenu();
   // The long press event carries no position; the touch that started the press does.
   const touch = useRef<Point>({ x: 0, y: 0 });
   const onTouchStart = useStableEvent((event: GestureResponderEvent) => {
     touch.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
   });
-  // The long press event does not say how the link was written either. One that is no
-  // `](destination)` was recognized in the text.
-  const onLinkLongPress = useStableEvent(({ url }: { url: string }) => {
-    const sourceType = markdown.includes(`](${url}`) ? "markdown" : "text";
+  const onLinkLongPress = useStableEvent(({ url, sourceType }: LinkMenuLink) => {
     open?.({ url, sourceType }, touch.current);
   });
   const onLinkContextMenu = useStableEvent(

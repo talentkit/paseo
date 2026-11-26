@@ -270,6 +270,19 @@ function NavigableWebLink({ link, anchorProps, plainText, children }: LinkRender
     event.preventDefault();
     event.stopPropagation();
   });
+  const handleMenuKeyDown = useStableEvent((event: KeyboardEvent<HTMLAnchorElement>) => {
+    if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (
+      !openLinkMenu?.(
+        { url: link.url, sourceType: link.sourceType },
+        { x: rect.left, y: rect.bottom },
+      )
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
   const handleClickCapture = useCallback(
     (event: MouseEvent<HTMLAnchorElement>) => {
       if ((event.ctrlKey || event.metaKey) && actions.canResolveFile(source)) {
@@ -290,6 +303,7 @@ function NavigableWebLink({ link, anchorProps, plainText, children }: LinkRender
       href={resolvedHref}
       onClickCapture={handleClickCapture}
       onContextMenu={handleContextMenu}
+      onKeyDown={handleMenuKeyDown}
     >
       {children}
     </a>

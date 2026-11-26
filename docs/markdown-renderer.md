@@ -10,6 +10,7 @@ All Markdown surfaces use one engine, `MarkdownRenderer`. Callers supply Markdow
 - On web, a row must have content in its first commit, or list measurement breaks. Preload the WASM parser or gate on `useMarkdownParserReady()`.
 - Workspace images are read over session RPC. Relay, SSH and local sockets expose no HTTP endpoint.
 - Keep native link variants color-only. Other styles stop paths from wrapping.
+- One link menu serves each rendered Markdown part, because a menu root inside a paragraph is invalid. Native long press reports `sourceType` from the vendored library, so never guess from the Markdown whether a link was written or recognized.
 
 ## Native selection limits
 

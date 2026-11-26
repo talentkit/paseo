@@ -24,6 +24,7 @@ class EnrichedMarkdownEventEmitter : public ViewEventEmitter {
 
   struct OnLinkLongPress {
       std::string url;
+    std::string sourceType;
     };
 
   struct OnLinkContextMenu {
@@ -313,6 +314,7 @@ class EnrichedMarkdownTextEventEmitter : public ViewEventEmitter {
 
   struct OnLinkLongPress {
       std::string url;
+    std::string sourceType;
     };
 
   struct OnLinkContextMenu {

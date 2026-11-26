@@ -240,7 +240,7 @@ class LongPressSelectionInterceptTest {
   private fun linkSpannable(
     text: String,
     linkEnd: Int,
-    onLongPress: ((String) -> Unit)? = null,
+    onLongPress: ((String, String) -> Unit)? = null,
     onPress: (String, String) -> Unit,
   ): SpannableStringBuilder {
     val style = createStyleConfig()
@@ -282,7 +282,7 @@ class LongPressSelectionInterceptTest {
           testSegmentViewConfig(context, createStyleConfig()).copy(
             textBreakStrategy = "",
             onLinkPress = { url, _ -> pressedUrls.add(url) },
-            onLinkLongPress = { url -> longPressedUrls.add(url) },
+            onLinkLongPress = { url, _ -> longPressedUrls.add(url) },
           ),
         )
       root = showInWindow(table)
