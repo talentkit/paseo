@@ -18,6 +18,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 13. **Background scripts do not affect agent status.** Upstream shows an idle agent as Waiting while anything it started is still alive. Here, background shells do not count: a leftover dev server or script neither puts an agent, tab, workspace row or subagent in Waiting nor hides its finished marker. Monitors, pull request watches and awaited subagents still show Waiting. The Background tasks pill still lists live scripts and lets you stop them. See [agent status](docs/agent-lifecycle.md#states).
 
+14. **Actions on assistant file links.** Backports [upstream PR #9880](https://github.com/getpaseo/paseo/pull/9880). Right-click a file link to copy its path, open it, reveal it in Paseo or the local file manager, or download it. Native clients use long press. Paths retain literal percent characters and omit navigation line references; Ctrl/Cmd-click keeps the selected external Open target.
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>
