@@ -7,6 +7,7 @@ import {
   useState,
   type ComponentProps,
   type MouseEvent,
+  type KeyboardEvent,
 } from "react";
 import type {
   CodeBlockRendererProps,
@@ -101,6 +102,19 @@ function InteractiveWebLink({ link, anchorProps, children }: LinkRendererProps) 
     event.preventDefault();
     event.stopPropagation();
   });
+  const handleMenuKeyDown = useStableEvent((event: KeyboardEvent<HTMLAnchorElement>) => {
+    if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (
+      !openLinkMenu?.(
+        { url: link.url, sourceType: link.sourceType },
+        { x: rect.left, y: rect.bottom },
+      )
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
   const handleClickCapture = useCallback(
     (event: MouseEvent<HTMLAnchorElement>) => {
       if ((event.ctrlKey || event.metaKey) && actions.canResolveFile(source)) {
@@ -120,6 +134,7 @@ function InteractiveWebLink({ link, anchorProps, children }: LinkRendererProps) 
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onContextMenu={handleContextMenu}
+      onKeyDown={handleMenuKeyDown}
     >
       {children}
     </a>
