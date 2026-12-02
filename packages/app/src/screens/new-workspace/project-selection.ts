@@ -4,6 +4,36 @@ import {
   resolveExactHostProjectCandidate,
   type HostProjectListItem,
 } from "@/projects/host-projects";
+import type { WorkspaceDescriptor } from "@/stores/session-store";
+import { compareNames, compareText } from "@/utils/collation";
+
+export function selectRecentWorkspaceProjects(input: {
+  projects: Iterable<HostProjectListItem>;
+  serverId: string;
+  workspaces: Iterable<Pick<WorkspaceDescriptor, "projectId" | "createdAt" | "lastUserMessageAt">>;
+}): HostProjectListItem[] {
+  const lastUsedByProject = new Map<string, number>();
+  for (const workspace of input.workspaces) {
+    const time = workspace.lastUserMessageAt ?? workspace.createdAt;
+    if (!time) continue;
+    const lastUsed = Math.max(lastUsedByProject.get(workspace.projectId) ?? 0, time.getTime());
+    lastUsedByProject.set(workspace.projectId, lastUsed);
+  }
+  const recent = [];
+  for (const project of input.projects) {
+    const projectId = getHostProjectId(project, input.serverId);
+    if (!projectId) continue;
+    const lastUsed = lastUsedByProject.get(projectId) ?? 0;
+    recent.push({ project, lastUsed });
+  }
+  recent.sort(
+    (left, right) =>
+      right.lastUsed - left.lastUsed ||
+      compareNames(left.project.projectName, right.project.projectName) ||
+      compareText(left.project.viewKey, right.project.viewKey),
+  );
+  return recent.map((item) => item.project);
+}
 
 export type ProjectSelectionSource = "initial" | "manual";
 export type InitialProjectSelectionSource = "route" | "lastActive" | "fallback" | null;

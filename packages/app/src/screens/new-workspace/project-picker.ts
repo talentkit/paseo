@@ -39,7 +39,7 @@ interface NewWorkspaceProjectPickerState {
   handleSelectProjectOption: (id: string) => void;
 }
 
-function projectOptionId(projectId: string): string {
+export function projectOptionId(projectId: string): string {
   return `${PROJECT_OPTION_PREFIX}${projectId}`;
 }
 

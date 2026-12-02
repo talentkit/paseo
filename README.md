@@ -20,6 +20,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 14. **Actions on assistant file links.** Backports [upstream PR #9880](https://github.com/getpaseo/paseo/pull/9880). Right-click a file link to copy its path, open it, reveal it in Paseo or the local file manager, or download it. Native clients use long press. Paths retain literal percent characters and omit navigation line references; Ctrl/Cmd-click keeps the selected external Open target.
 
+15. **New workspace shortcuts.** Buttons above the existing form select projects on the chosen host, switch hosts, choose project directory or a new worktree, and apply the host's agent profiles. Host shortcuts come first. Project and profile areas keep a fixed height through host changes and loading; profiles stay visible but disabled for terminal launches. Profile highlighting follows the composer's current settings. Projects follow the latest workspace prompt time, or creation time before the first prompt, with unused projects at the end. The project list wraps within a scroll area with a fading edge when more projects are below. Buttons use the project's icon and show its full name, directory and host on hover. Shortcuts update the existing controls without submitting; the rows wrap and scroll on compact screens.
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>

@@ -10,6 +10,7 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Text, View } from "react-native";
+import { ScrollView } from "@/components/ui/scroll-view";
 import { StyleSheet } from "react-native-unistyles";
 import { createNameId } from "mnemonic-id";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -128,7 +129,9 @@ import {
   useProjectWorktrees,
   type ExistingWorktree,
 } from "./new-workspace/existing-worktrees";
-import { useNewWorkspaceForm } from "./new-workspace/form";
+import { useNewWorkspaceForm, type NewWorkspaceFormProps } from "./new-workspace/form";
+import { NewWorkspaceShortcuts } from "./new-workspace/shortcuts";
+import type { AgentProfileConfiguration } from "@/agent-profiles";
 import { ImportSessionButton } from "./new-workspace/import-session-button";
 import { useImportSession } from "@/hooks/use-import-session";
 import {
@@ -1577,6 +1580,17 @@ export function NewWorkspaceScreen({
         : undefined,
     [composerState, isPending],
   );
+  const agentConfiguration = useMemo<AgentProfileConfiguration | null>(() => {
+    if (!composerState) return null;
+    return {
+      provider: composerState.selectedProvider,
+      modelId: composerState.effectiveModelId,
+      modeId: composerState.effectiveModeId,
+      thinkingOptionId: composerState.effectiveThinkingOptionId,
+      options: composerState.agentControls.options,
+      systemPrompt: composerState.selectedSystemPrompt,
+    };
+  }, [composerState]);
 
   // The prompt is where the user types; when a field's picker closes, focus returns there rather
   // than to whatever had focus when the picker opened. A terminal profile that takes no prompt
@@ -1586,7 +1600,7 @@ export function NewWorkspaceScreen({
     composerFocusRef.current = { focus };
   }, []);
 
-  const formStack = useNewWorkspaceForm({
+  const formProps: NewWorkspaceFormProps = {
     isCompact,
     isPending,
     restoreFocusRef: terminalTakesPrompt ? composerFocusRef : undefined,
@@ -1661,7 +1675,8 @@ export function NewWorkspaceScreen({
       profiles: terminalProfiles,
       disabled: isPending,
     },
-  });
+  };
+  const formStack = useNewWorkspaceForm(formProps);
 
   const importSession = useImportSession({ serverId: selectedServerId });
 
@@ -1739,6 +1754,15 @@ export function NewWorkspaceScreen({
         formStack={formStack}
         onImportSession={importSession.open}
       >
+        <NewWorkspaceShortcuts
+          project={formProps.project}
+          host={formProps.host}
+          isolation={formProps.isolation}
+          isPending={isPending}
+          agentControls={agentControlsWithDisabled}
+          agentConfiguration={agentConfiguration}
+          profilesDisabled={isTerminalLaunch}
+        />
         {composer}
       </NewWorkspaceLayout>
       {importSession.sheet}
@@ -1832,7 +1856,7 @@ function NewWorkspaceLayout({
   title,
   formStack,
   onImportSession,
-  children,
+  children: [shortcuts, composer],
 }: {
   isCompact: boolean;
   /** The composer covers the screen; the header leaves and the dock fills the content. */
@@ -1840,19 +1864,21 @@ function NewWorkspaceLayout({
   title: string;
   formStack: ReactNode;
   onImportSession: () => void;
-  children: ReactNode;
+  children: [ReactNode, ReactNode];
 }) {
   // In the header on compact layouts, under the composer otherwise.
   const importSessionButton = <ImportSessionButton compact={isCompact} onPress={onImportSession} />;
-  // Compact has no title: the fields name themselves. The free space above pushes them down onto
-  // the composer, where the thumb is.
+  // Compact keeps the pickers beside the composer while shortcuts scroll above them.
   const setupFields = isCompact ? (
     <>
-      <View style={styles.compactSetupSpace} pointerEvents="none" />
+      <ScrollView style={styles.compactSetupSpace} keyboardShouldPersistTaps="handled">
+        {shortcuts}
+      </ScrollView>
       {formStack}
     </>
   ) : (
     <>
+      {shortcuts}
       <View style={styles.composerTitleContainer} pointerEvents="none">
         <Text style={styles.composerTitle}>{title}</Text>
       </View>
@@ -1869,7 +1895,7 @@ function NewWorkspaceLayout({
         <ComposerDock centered={!isCompact} fullscreen={fullscreen}>
           {setupFields}
           <>
-            {children}
+            {composer}
             {isCompact || fullscreen ? null : importSessionButton}
           </>
         </ComposerDock>

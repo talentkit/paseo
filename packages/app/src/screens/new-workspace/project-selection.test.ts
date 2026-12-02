@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterWorkspaceProjectsForHost, type HostProjectListItem } from "@/projects/host-projects";
+import type { WorkspaceDescriptor } from "@/stores/session-store";
 import {
   createManualProjectSelectionContextKey,
   createProjectSelectionContextKey,
@@ -7,9 +8,57 @@ import {
   reconcileProjectSelection,
   resolveInitialProjectSelectionSource,
   resolveProjectSelection,
+  selectRecentWorkspaceProjects,
   type ProjectSelection,
   type ProjectSelectionContext,
 } from "./project-selection";
+
+describe("recent project shortcuts", () => {
+  it("orders every project by its newest workspace activity without an eight-project limit", () => {
+    const projects = Array.from({ length: 10 }, (_, index) => project(`project-${index}`));
+    const workspaces: Array<
+      Pick<WorkspaceDescriptor, "projectId" | "createdAt" | "lastUserMessageAt">
+    > = projects.map((item, index) => ({
+      projectId: item.projectKey!,
+      createdAt: new Date(2026, 0, index + 1),
+      lastUserMessageAt: null,
+    }));
+    workspaces.push({
+      projectId: "project-0",
+      createdAt: new Date(2026, 0, 1),
+      lastUserMessageAt: new Date(2026, 1, 1),
+    });
+
+    expect(selectRecentWorkspaceProjects({ projects, serverId: "host", workspaces })).toEqual([
+      projects[0],
+      projects[9],
+      projects[8],
+      projects[7],
+      projects[6],
+      projects[5],
+      projects[4],
+      projects[3],
+      projects[2],
+      projects[1],
+    ]);
+  });
+
+  it("includes unused projects after recent ones and excludes projects on other hosts", () => {
+    const local = project("used");
+    const remote = project("used", "other-host");
+    const unused = project("unused");
+
+    expect(
+      selectRecentWorkspaceProjects({
+        projects: [unused, remote, local],
+        serverId: "host",
+        workspaces: [
+          { projectId: "used", createdAt: new Date(2026, 0, 1), lastUserMessageAt: null },
+        ],
+      }),
+    ).toEqual([local, unused]);
+  });
+});
 
 function project(projectKey: string, serverId = "host"): HostProjectListItem {
   return {
