@@ -20,6 +20,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 14. **Actions on assistant file links.** Backports [upstream PR #9880](https://github.com/getpaseo/paseo/pull/9880). Right-click a file link to copy its path, open it, reveal it in Paseo or the local file manager, or download it. Native clients use long press. Paths retain literal percent characters and omit navigation line references; Ctrl/Cmd-click keeps the selected external Open target.
 
+15. **New workspace setup layout and shortcuts.** New workspace puts the title at the top with Import session and the launch mode selector (`Chat` / terminal profiles) to its right, anchors a unified `surface1` setup card to the top and the prompt composer to the bottom, and replaces the duplicate bottom picker row with divided card bands of inline ARIA listbox controls for Host (with bordered Add host on its header), Project (with an inline filter bar activated by `Ctrl+F` / `Cmd+F`, `Esc` or `X` to clear, and bordered Add project to its right), Isolation (project directory, new worktree with inline starting-ref picker, existing worktree when available, and plugin items), and Agent profiles. Each shortcut group takes one Tab stop with roving focus, arrow-key navigation, and preserved focus across host switches. The project list stretches to fit available height and scrolls with a fading bottom edge once it hits the viewport limit, ordered by latest workspace prompt or creation time with icons and hover details. Profiles follow the composer's settings and stay visible but disabled for terminal launches.
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>

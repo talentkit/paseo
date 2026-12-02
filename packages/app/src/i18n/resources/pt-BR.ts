@@ -1595,6 +1595,11 @@ export const ptBR: TranslationResources = {
       baseNotApplicable: "Não aplicável",
       host: "Host",
     },
+    projectFilter: {
+      placeholder: "Filtrar projetos",
+      clear: "Limpar filtro",
+      empty: "Nenhum projeto correspondente",
+    },
     titlePlaceholder: "Título (opcional)",
     errors: {
       hostDisconnected: "Host não está conectado",

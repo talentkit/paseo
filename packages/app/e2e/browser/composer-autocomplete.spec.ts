@@ -24,7 +24,6 @@ import {
 } from "../support/helpers/sidebar";
 import { swipeTouchHorizontal } from "../support/helpers/settings";
 import {
-  expectNewWorkspaceProjectSelected,
   openGlobalNewWorkspaceComposer,
   openStartingRefPicker,
   selectBranchInPicker,
@@ -524,7 +523,9 @@ test.describe("Composer autocomplete", () => {
     const commandRequestsByAgentId = recordCommandRequestsByAgentId(page);
 
     await page.goto("/new");
-    await expectNewWorkspaceProjectSelected(page, "Choose project");
+    const projects = page.getByTestId("new-workspace-project-shortcuts");
+    await expect(page.getByTestId("new-workspace-setup-card")).toBeVisible({ timeout: 30_000 });
+    await expect(projects.locator('[role="option"][aria-selected="true"]')).toHaveCount(0);
     await composerLocator(page).fill("/");
 
     const popover = page
