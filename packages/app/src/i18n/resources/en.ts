@@ -1721,6 +1721,11 @@ export const en = {
       host: "Host",
       noProject: "No project",
     },
+    projectFilter: {
+      placeholder: "Filter projects",
+      clear: "Clear filter",
+      empty: "No matching projects",
+    },
     titlePlaceholder: "Title (optional)",
     errors: {
       hostDisconnected: "Host is not connected",

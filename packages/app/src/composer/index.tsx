@@ -605,6 +605,8 @@ interface ComposerProps {
   autoFocus?: boolean;
   /** Changing this value requests focus again while autoFocus remains true. */
   autoFocusKey?: string;
+  /** Whether switching `serverId` should re-trigger web auto-focus. Defaults to true. */
+  autoFocusOnServerChange?: boolean;
   /** Callback to expose a focus function to parent components (desktop only). */
   onFocusInput?: (focus: () => void) => void;
   /** Draft context for listing commands before an agent exists. Omitted for running agents. */
@@ -1067,6 +1069,7 @@ function ComposerContentImpl({
   clearDraft,
   autoFocus = false,
   autoFocusKey,
+  autoFocusOnServerChange = true,
   onFocusInput,
   commandDraft,
   onMessageSent,
@@ -2518,7 +2521,11 @@ function ComposerContentImpl({
         isReadyForDictation={isDictationReady}
         placeholder={messagePlaceholder}
         autoFocus={messageInputAutoFocus}
-        autoFocusKey={messageInputAutoFocus ? `${targetKey}:${autoFocusKey ?? ""}` : undefined}
+        autoFocusKey={
+          messageInputAutoFocus
+            ? `${autoFocusOnServerChange ? targetKey : agentId}:${autoFocusKey ?? ""}`
+            : undefined
+        }
         disabled={isSubmitLoading}
         leftContent={leftContent}
         beforeVoiceContent={beforeVoiceContent}

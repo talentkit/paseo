@@ -228,7 +228,7 @@ export async function openMissingProjectNewWorkspaceComposer(
 }
 
 export async function expectNewWorkspaceControlsEnabled(page: Page): Promise<void> {
-  await expect(page.getByRole("button", { name: "Workspace project" })).toBeEnabled({
+  await expect(page.getByTestId("new-workspace-project-filter-input")).toBeEditable({
     timeout: 30_000,
   });
   await expect(page.getByRole("textbox", { name: "Message agent..." })).toBeEditable({
@@ -238,30 +238,52 @@ export async function expectNewWorkspaceControlsEnabled(page: Page): Promise<voi
 
 export async function openNewWorkspaceProjectPickerWithShortcut(
   page: Page,
-  shortcut = "Control+P",
+  shortcut = "Control+F",
 ): Promise<void> {
   await page.keyboard.press(shortcut);
 
-  const searchInput = page.getByPlaceholder("Search projects");
+  const searchInput = page.getByTestId("new-workspace-project-filter-input");
   await expect(searchInput).toBeVisible({ timeout: 30_000 });
   await expect(searchInput).toBeFocused();
 }
 
 export async function chooseProjectWithKeyboard(page: Page, projectName: string): Promise<void> {
-  const searchInput = page.getByPlaceholder("Search projects");
+  const searchInput = page.getByTestId("new-workspace-project-filter-input");
   await expect(searchInput).toBeFocused({ timeout: 30_000 });
   await page.keyboard.type(projectName);
   await page.keyboard.press("Enter");
-  await expect(searchInput).toBeHidden({ timeout: 10_000 });
+  await expectNewWorkspaceProjectSelected(page, projectName);
 }
 
 export async function expectNewWorkspaceProjectSelected(
   page: Page,
-  projectDisplayName: string,
+  projectDisplayName: string | RegExp,
+  timeout = 30_000,
 ): Promise<void> {
-  const projectPicker = page.getByRole("button", { name: "Workspace project" });
-  await expect(projectPicker).toBeVisible({ timeout: 30_000 });
-  await expect(projectPicker).toContainText(projectDisplayName);
+  const selectedProject = page
+    .getByTestId("new-workspace-project-shortcuts")
+    .locator('[role="option"][aria-selected="true"]');
+  await expect(selectedProject).toBeVisible({ timeout });
+  await expect(selectedProject).toContainText(projectDisplayName, { timeout });
+}
+
+export async function expectNewWorkspaceWithNothingChosen(page: Page): Promise<void> {
+  await expect(page.getByTestId("new-workspace-setup-card")).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByTestId("new-workspace-project-shortcuts").locator('[aria-selected="true"]'),
+  ).toHaveCount(0);
+}
+
+export async function expectNewWorkspaceHostSelected(
+  page: Page,
+  hostLabel: string,
+  timeout = 30_000,
+): Promise<void> {
+  const selectedHost = page
+    .getByTestId("new-workspace-host-shortcuts")
+    .locator('[role="option"][aria-selected="true"]');
+  await expect(selectedHost).toBeVisible({ timeout });
+  await expect(selectedHost).toContainText(hostLabel, { timeout });
 }
 
 export async function fillNewWorkspaceDraft(page: Page, draft: string): Promise<void> {
@@ -275,10 +297,12 @@ export async function expectNewWorkspaceDraft(page: Page, draft: string): Promis
 }
 
 export async function selectNewWorkspaceHost(page: Page, hostLabel: string): Promise<void> {
-  const trigger = page.getByTestId("host-picker-trigger");
-  await trigger.click();
-  await page.getByRole("option", { name: hostLabel, exact: true }).click();
-  await expect(trigger).toContainText(hostLabel);
+  const hostOption = page
+    .getByTestId("new-workspace-host-shortcuts")
+    .getByRole("option", { name: hostLabel, exact: true });
+  await expect(hostOption).toBeVisible({ timeout: 30_000 });
+  await hostOption.click();
+  await expect(hostOption).toHaveAttribute("aria-selected", "true");
 }
 
 export async function submitNewWorkspacePrompt(
@@ -307,13 +331,10 @@ export async function selectNewWorkspaceProject(
   page: Page,
   input: { projectKey: string; projectDisplayName: string; projectViewKey?: string },
 ): Promise<void> {
-  const trigger = page.getByTestId("new-workspace-project-picker-trigger");
-  await expect(trigger).toBeVisible({ timeout: 30_000 });
-  await trigger.click();
-
   const projectViewKey = input.projectViewKey ?? projectEquivalenceViewKey(input.projectKey);
-  const option = page.getByTestId(`new-workspace-project-picker-option-${projectViewKey}`);
+  const option = page.getByTestId(`new-workspace-shortcut-project:${projectViewKey}`);
   await expect(option).toBeVisible({ timeout: 30_000 });
+  await option.scrollIntoViewIfNeeded();
   await option.click();
 
   await expectNewWorkspaceProjectSelected(page, input.projectDisplayName);
@@ -321,34 +342,20 @@ export async function selectNewWorkspaceProject(
 
 type IsolationChoice = "local" | "worktree" | "existing";
 
-// The isolation trigger renders the active isolation's label ("Project directory" / "New
-// worktree" / "Existing worktree"), so asserting its text proves what the screen remembers.
-const ISOLATION_TRIGGER_LABEL: Record<IsolationChoice, string> = {
-  local: "Project directory",
-  worktree: "New worktree",
-  existing: "Existing worktree",
-};
-
 export async function expectWorkspaceIsolationSelected(
   page: Page,
   isolation: IsolationChoice,
 ): Promise<void> {
-  const trigger = page.getByRole("button", { name: "Workspace isolation" });
-  await expect(trigger).toBeVisible({ timeout: 30_000 });
-  await expect(trigger).toContainText(ISOLATION_TRIGGER_LABEL[isolation]);
+  const option = page.getByTestId(`new-workspace-shortcut-isolation:${isolation}`);
+  await expect(option).toBeVisible({ timeout: 30_000 });
+  await expect(option).toHaveAttribute("aria-selected", "true");
 }
 
 export async function selectWorkspaceIsolation(
   page: Page,
   isolation: IsolationChoice,
 ): Promise<void> {
-  const trigger = page.getByTestId("workspace-create-isolation-trigger");
-  await expect(trigger).toBeVisible({ timeout: 30_000 });
-  await trigger.click();
-
-  // Isolation options are derived from project capability. Wait for the option
-  // so this helper also covers route-to-project reconciliation.
-  const option = page.getByTestId(`workspace-create-isolation-${isolation}`);
+  const option = page.getByTestId(`new-workspace-shortcut-isolation:${isolation}`);
   await expect(option).toBeVisible({ timeout: 30_000 });
   await option.click();
 }

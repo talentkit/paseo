@@ -1733,6 +1733,11 @@ export const es: TranslationResources = {
       host: "Host",
       noProject: "Sin proyecto",
     },
+    projectFilter: {
+      placeholder: "Filtrar proyectos",
+      clear: "Limpiar filtro",
+      empty: "No hay proyectos coincidentes",
+    },
     titlePlaceholder: "Título (opcional)",
     errors: {
       hostDisconnected: "Hostno está conectado",

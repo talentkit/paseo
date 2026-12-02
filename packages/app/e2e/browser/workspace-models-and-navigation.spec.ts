@@ -1421,7 +1421,13 @@ test.describe("Workspace navigation regression", () => {
       timeout: 30_000,
     });
     await expect(page.getByTestId("agent-route-waiting-for-host")).toBeVisible();
-    await expect(page.getByText(/Notification Host/).first()).toBeVisible();
+    // The New workspace screen behind this route lists the host too.
+    await expect(
+      page
+        .getByText(/Notification Host/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
   });
 
   test("cold agent targets hydrate their workspace without opening the compact sidebar", async ({

@@ -64,7 +64,7 @@ export async function recordFirstLaunch(page: Page): Promise<void> {
       }
       if (
         document.querySelector(
-          '[data-testid="new-workspace-project-picker-trigger"], [data-testid="sidebar-settings"]',
+          '[data-testid="new-workspace-project-shortcuts"], [data-testid="sidebar-settings"]',
         )
       ) {
         record.appBeforeSetup = true;
@@ -87,7 +87,7 @@ export function loadingScreen(page: Page): Locator {
 
 /** The empty home a host with no projects lands on. */
 export function emptyHome(page: Page): Locator {
-  return page.getByTestId("new-workspace-project-picker-trigger");
+  return page.getByTestId("new-workspace-project-shortcuts");
 }
 
 export function setupModal(page: Page): Locator {

@@ -341,7 +341,7 @@ test.describe("New workspace launch targets", () => {
     const profiles = await seedTerminalProfiles([PROMPT_PROFILE, BARE_PROFILE]);
     const fullscreen = page.getByRole("button", { name: "Fullscreen", exact: true });
     const prompt = terminalPromptInput(page);
-    const projectPicker = page.getByRole("button", { name: "Workspace project" });
+    const projectShortcuts = page.getByTestId("new-workspace-project-shortcuts");
     const importSession = page
       .getByTestId("new-workspace-import-session")
       .filter({ visible: true });
@@ -374,14 +374,14 @@ test.describe("New workspace launch targets", () => {
         await expectComposerText(prompt, "a terminal-only draft");
       });
 
-      await test.step("with a read-only profile, choosing a project leaves focus on Project", async () => {
+      await test.step("with a read-only profile, choosing a project leaves focus on it", async () => {
         await selectLaunchOption(page, BARE_PROFILE.id);
         await expect(prompt).toHaveCount(0);
-        const projectTrigger = page.getByTestId("new-workspace-project-picker-trigger");
-        await projectTrigger.focus();
-        await page.keyboard.press("Enter");
+        await page.getByTestId("new-workspace-project-filter-input").focus();
         await chooseProjectWithKeyboard(page, workspace.projectDisplayName);
-        await expect(projectTrigger).toBeFocused();
+        await expect(
+          projectShortcuts.getByRole("option", { name: workspace.projectDisplayName, exact: true }),
+        ).toBeFocused();
       });
 
       await test.step("a multiline prompt and its Fullscreen button return after a read-only profile", async () => {
@@ -431,7 +431,7 @@ test.describe("New workspace launch targets", () => {
         await composerLocator(page).pressSequentially(" wide");
         await exitComposerFullscreen(page);
         await expect(newWorkspaceHeader(page).first()).toBeVisible();
-        await expect(projectPicker).toBeVisible();
+        await expect(projectShortcuts).toBeVisible();
         await expect(importSession).toBeVisible();
         await expectNewWorkspaceDraft(page, `${draft} wide`);
       });
@@ -447,7 +447,7 @@ test.describe("New workspace launch targets", () => {
         await expectNewWorkspaceFullscreen(page, "Launch");
         await exitComposerFullscreen(page);
         await expect(newWorkspaceHeader(page).first()).toBeVisible();
-        await expect(projectPicker).toBeVisible();
+        await expect(projectShortcuts).toBeVisible();
         await expectComposerText(prompt, multiline);
       });
     } finally {

@@ -22,6 +22,7 @@ import {
   delayBrowserWorkspaceCreatedResponse,
   expectNewWorkspaceControlsEnabled,
   expectNewWorkspaceDraft,
+  expectNewWorkspaceHostSelected,
   expectNewWorkspaceProjectSelected,
   expectWorkspaceIsolationSelected,
   fillNewWorkspaceDraft,
@@ -277,11 +278,6 @@ async function pressNewWorkspaceShortcut(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/new(?:\?.*)?$/, { timeout: 30_000 });
 }
 
-async function closeProjectPicker(page: Page): Promise<void> {
-  await page.keyboard.press("Escape");
-  await expect(page.getByPlaceholder("Search projects")).toBeHidden();
-}
-
 /** Saves three unreachable hosts ahead of the connected one. Reloads the app on "/". */
 async function saveOfflineHostsFirst(
   page: Page,
@@ -320,12 +316,8 @@ async function coldRestoreWorkspace(page: Page, project: SeededWorkspace): Promi
 
 // The short timeouts are the point: preselection must not wait for offline hosts to give up.
 async function expectConnectedHostPreselected(page: Page, projectName: RegExp): Promise<void> {
-  await expect(page.getByTestId("host-picker-trigger")).toContainText("Connected host", {
-    timeout: 8_000,
-  });
-  await expect(page.getByRole("button", { name: "Workspace project" })).toContainText(projectName, {
-    timeout: 8_000,
-  });
+  await expectNewWorkspaceHostSelected(page, "Connected host", 8_000);
+  await expectNewWorkspaceProjectSelected(page, projectName, 8_000);
 }
 
 test.describe("New workspace form", () => {
@@ -353,40 +345,45 @@ test.describe("New workspace form", () => {
         await expect(page).toHaveURL(/\/workspace\//, { timeout: 30_000 });
         await openGlobalNewWorkspaceComposer(page);
         await openGlobalNewWorkspaceComposer(page);
-        await expect(page.getByTestId("new-workspace-project-picker-trigger")).toHaveCount(1);
+        await expect(page.getByTestId("new-workspace-project-shortcuts")).toHaveCount(1);
         await page.goBack();
         await expect(page).toHaveURL(/\/workspace\//, { timeout: 30_000 });
       });
 
-      await test.step("Ctrl+P opens the project picker with search focused", async () => {
+      await test.step("Ctrl+F focuses the project filter", async () => {
         await openGlobalNewWorkspaceComposer(page);
         await openNewWorkspaceProjectPickerWithShortcut(page);
-        await closeProjectPicker(page);
       });
 
-      await test.step("the Command Center's New workspace row opens the project picker", async () => {
+      await test.step("the Command Center's New workspace row focuses the project filter", async () => {
+        await workspaceComposer(page).focus();
         await runCommandCenterItem(page, "New workspace");
-        await expect(page.getByPlaceholder("Search projects")).toBeVisible();
-        await closeProjectPicker(page);
+        await expect(page.getByTestId("new-workspace-project-filter-input")).toBeFocused();
       });
 
-      await test.step("Ctrl+N opens the project picker after a trip through Settings", async () => {
+      await test.step("Ctrl+N focuses the project filter after a trip through Settings", async () => {
         await openSettings(page);
         await page.goBack();
         await openNewWorkspaceProjectPickerWithShortcut(page, "Control+N");
-        await closeProjectPicker(page);
       });
 
-      await test.step("choosing a project returns focus to the composer, however the picker opened", async () => {
-        await page.getByTestId("new-workspace-project-picker-trigger").click();
+      await test.step("choosing a project from the filter leaves focus on that project", async () => {
+        await page.getByTestId("new-workspace-project-filter-input").click();
         await chooseProjectWithKeyboard(page, projectB.projectDisplayName);
-        await expectNewWorkspaceProjectSelected(page, projectB.projectDisplayName);
-        await expect(composer).toBeFocused();
+        await expect(
+          page
+            .getByTestId("new-workspace-project-shortcuts")
+            .getByRole("option", { name: projectB.projectDisplayName, exact: true }),
+        ).toBeFocused();
 
         await page.keyboard.press("Control+N");
         await chooseProjectWithKeyboard(page, projectA.projectDisplayName);
-        await expectNewWorkspaceProjectSelected(page, projectA.projectDisplayName);
-        await expect(composer).toBeFocused();
+        await expect(
+          page
+            .getByTestId("new-workspace-project-shortcuts")
+            .getByRole("option", { name: projectA.projectDisplayName, exact: true }),
+        ).toBeFocused();
+        await page.getByTestId("new-workspace-project-filter-clear").click();
       });
 
       await test.step("the draft survives a project change", async () => {
@@ -395,13 +392,12 @@ test.describe("New workspace form", () => {
         await expectNewWorkspaceDraft(page, DRAFT);
       });
 
-      await test.step("Isolation is absent for a non-git project and shown for a git one", async () => {
+      await test.step("New worktree is off for a non-git project and on for a git one", async () => {
+        const worktree = page.getByTestId("new-workspace-shortcut-isolation:worktree");
         await selectNewWorkspaceProject(page, plainDirectory);
-        await expect(page.getByTestId("workspace-create-isolation-trigger")).toHaveCount(0);
+        await expect(worktree).toBeDisabled({ timeout: 30_000 });
         await selectNewWorkspaceProject(page, projectA);
-        await expect(page.getByTestId("workspace-create-isolation-trigger")).toBeVisible({
-          timeout: 30_000,
-        });
+        await expect(worktree).toBeEnabled({ timeout: 30_000 });
       });
 
       await test.step("a project row's button preselects it over an earlier manual choice", async () => {
@@ -437,15 +433,13 @@ test.describe("New workspace form", () => {
         await expectNewWorkspaceControlsEnabled(page);
       });
 
-      await test.step("the only saved host still has a selector that offers Add host", async () => {
+      await test.step("the only saved host is selected, next to Add host", async () => {
         await gotoAppShell(page);
         await waitForSidebarHydration(page);
         await openGlobalNewWorkspaceComposer(page);
-        const hostTrigger = page.getByTestId("host-picker-trigger");
-        await expect(hostTrigger).toContainText("localhost", { timeout: 30_000 });
+        await expectNewWorkspaceHostSelected(page, "localhost");
         const originalUrl = page.url();
-        await hostTrigger.click();
-        await page.getByTestId("new-workspace-host-picker-add-host").click();
+        await page.getByTestId("new-workspace-add-host").click();
         await expect(
           page.getByRole("button", { name: "Direct connection", exact: true }),
         ).toBeVisible();
@@ -501,16 +495,8 @@ test.describe("New workspace form", () => {
       await test.step("the global button opens the form directly", async () => {
         await openGlobalNewWorkspaceComposer(page);
         await expect(page.getByTestId("host-chooser")).toHaveCount(0);
-        await expect(
-          page
-            .getByRole("button", { name: "Workspace project" })
-            .getByText(project.projectDisplayName, { exact: true }),
-        ).toBeVisible({ timeout: 30_000 });
-        await expect(
-          page
-            .getByRole("button", { name: "Host", exact: true })
-            .getByText("localhost", { exact: true }),
-        ).toBeVisible({ timeout: 30_000 });
+        await expectNewWorkspaceProjectSelected(page, project.projectDisplayName);
+        await expectNewWorkspaceHostSelected(page, "localhost");
       });
 
       await test.step("the draft survives a host change", async () => {
@@ -538,7 +524,9 @@ test.describe("New workspace form", () => {
       await test.step("a plain /new ignores a remembered offline host", async () => {
         await saveOfflineHostsFirst(page, staleSelection);
         await page.goto(buildNewWorkspaceRoute());
-        await expect(page.getByTestId("host-picker-trigger")).toBeVisible({ timeout: 60_000 });
+        await expect(page.getByTestId("new-workspace-host-shortcuts")).toBeVisible({
+          timeout: 60_000,
+        });
         await expectConnectedHostPreselected(page, eitherProject);
       });
 

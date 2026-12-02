@@ -1754,6 +1754,11 @@ export const ru: TranslationResources = {
       host: "Хост",
       noProject: "Без проекта",
     },
+    projectFilter: {
+      placeholder: "Фильтр проектов",
+      clear: "Очистить фильтр",
+      empty: "Нет подходящих проектов",
+    },
     titlePlaceholder: "Заголовок (необязательно)",
     errors: {
       hostDisconnected: "Хост не подключён",

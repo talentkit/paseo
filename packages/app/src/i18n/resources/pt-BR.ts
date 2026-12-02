@@ -1728,6 +1728,11 @@ export const ptBR: TranslationResources = {
       host: "Host",
       noProject: "Sem projeto",
     },
+    projectFilter: {
+      placeholder: "Filtrar projetos",
+      clear: "Limpar filtro",
+      empty: "Nenhum projeto correspondente",
+    },
     titlePlaceholder: "Título (opcional)",
     errors: {
       hostDisconnected: "Host não está conectado",

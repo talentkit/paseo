@@ -31,6 +31,7 @@ import { startIsolatedHostDaemon } from "../support/helpers/isolated-host-daemon
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import {
   expectNewWorkspaceDraft,
+  expectNewWorkspaceHostSelected,
   expectNewWorkspaceProjectSelected,
   fillNewWorkspaceDraft,
   openGlobalNewWorkspaceComposer,
@@ -451,7 +452,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         .click();
       await expect(dictationPill(page)).toHaveCount(0);
       await expect(page.getByTestId("dictation-bar").filter({ visible: true })).toHaveCount(1);
-      await expect(page.getByTestId("host-picker-trigger")).toContainText("Other host");
+      await expectNewWorkspaceHostSelected(page, "Other host");
       await expectNewWorkspaceProjectSelected(page, project.projectDisplayName);
     };
 

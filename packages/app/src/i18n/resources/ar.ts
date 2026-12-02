@@ -1771,6 +1771,11 @@ export const ar: TranslationResources = {
       host: "المضيف",
       noProject: "بلا مشروع",
     },
+    projectFilter: {
+      placeholder: "تصفية المشاريع",
+      clear: "مسح التصفية",
+      empty: "لا توجد مشاريع مطابقة",
+    },
     titlePlaceholder: "العنوان (اختياري)",
     errors: {
       hostDisconnected: "Host غير متصل",

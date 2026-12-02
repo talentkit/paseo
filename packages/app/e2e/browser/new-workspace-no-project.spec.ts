@@ -6,7 +6,11 @@ import {
   type IsolatedHostDaemon,
   startIsolatedHostDaemon,
 } from "../support/helpers/isolated-host-daemon";
-import { openNewWorkspaceComposer, selectNewWorkspaceHost } from "../support/helpers/new-workspace";
+import {
+  expectNewWorkspaceWithNothingChosen,
+  openNewWorkspaceComposer,
+  selectNewWorkspaceHost,
+} from "../support/helpers/new-workspace";
 import {
   chooseProjectOption,
   expectInNoProjectGroup,
@@ -16,7 +20,7 @@ import {
   expectNoProjectPinnedFirst,
   expectSendRefused,
   expectUserMessage,
-  openProjectPicker,
+  newWorkspaceProjectOptions,
   openWorkspaceFromSidebar,
   sendNewWorkspacePrompt,
   startWorkspaceFromNoProjectGroup,
@@ -40,7 +44,7 @@ test.describe("Starting a workspace with no project", () => {
     project = null;
   });
 
-  test("starts from an empty Home, the No project '+', Ctrl+N and the Project picker", async ({
+  test("starts from an empty Home, the No project '+', Ctrl+N and the project list", async ({
     page,
   }) => {
     const first =
@@ -78,12 +82,12 @@ test.describe("Starting a workspace with no project", () => {
       await expectNewWorkspaceProject(page, seeded.projectDisplayName);
       await openNewWorkspaceComposer(page, seeded);
       await expectNewWorkspaceProject(page, seeded.projectDisplayName);
-      await expect(page.getByTestId("workspace-create-isolation-trigger")).toBeVisible();
+      await expect(page.getByTestId("new-workspace-shortcut-isolation:worktree")).toBeEnabled();
     });
 
-    await test.step("No project sits first in the Project picker and starts a workspace", async () => {
-      const options = await openProjectPicker(page);
-      await expectNoProjectPinnedFirst(page, options);
+    await test.step("No project sits first in the project list and starts a workspace", async () => {
+      const options = newWorkspaceProjectOptions(page);
+      await expectNoProjectPinnedFirst(options);
       await chooseProjectOption(options, "No project");
       await expectNewWorkspaceWithNoProject(page);
       const second = await sendNewWorkspacePrompt(page, "Draft release notes");
@@ -112,7 +116,7 @@ test.describe("Starting a workspace with no project", () => {
 
       await test.step("With nothing to choose on the older host, sending asks to update it", async () => {
         await selectNewWorkspaceHost(page, "Older host");
-        await expectNewWorkspaceProject(page, "Choose project");
+        await expectNewWorkspaceWithNothingChosen(page);
         await expectSendRefused(
           page,
           "Sketch a parser",
@@ -128,8 +132,7 @@ test.describe("Starting a workspace with no project", () => {
         await expectNewWorkspaceWithNoProject(page);
         await selectNewWorkspaceHost(page, "Older host");
         await expectNewWorkspaceProject(page, seeded.projectDisplayName);
-        const options = await openProjectPicker(page);
-        await expectNoProjectOptionAbsent(page, options);
+        await expectNoProjectOptionAbsent(newWorkspaceProjectOptions(page));
       });
     } finally {
       await olderProject?.cleanup();

@@ -1738,6 +1738,11 @@ export const fr: TranslationResources = {
       host: "Hôte",
       noProject: "Sans projet",
     },
+    projectFilter: {
+      placeholder: "Filtrer les projets",
+      clear: "Effacer le filtre",
+      empty: "Aucun projet correspondant",
+    },
     titlePlaceholder: "Titre (facultatif)",
     errors: {
       hostDisconnected: "L’hôte n’est pas connecté",

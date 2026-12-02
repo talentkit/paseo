@@ -6,6 +6,7 @@ import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
 import { parseHostWorkspaceRouteFromPathname } from "@/utils/host-routes";
 import { createMockIdleAgent, type IdleAgentSeedClient } from "./archive-tab";
 import { connectDaemonClient } from "./daemon-client-loader";
+import { expectNewWorkspaceProjectSelected } from "./new-workspace";
 import { getServerId } from "./server-id";
 
 interface NoProjectDaemonClient extends IdleAgentSeedClient {
@@ -133,21 +134,22 @@ export async function expectCommandCenterRowWithoutProject(row: Locator): Promis
   await expect(row.getByTestId("command-center-no-project-icon")).toBeVisible();
 }
 
-function workspaceProjectTrigger(page: Page): Locator {
-  return page.getByRole("button", { name: "Workspace project" });
+/** The projects listed on the New workspace card, top to bottom. */
+export function newWorkspaceProjectOptions(page: Page): Locator {
+  return page.getByTestId("new-workspace-project-shortcuts").getByRole("option");
 }
 
-/** New workspace shows No project, and no Isolation or Base: there is no project to branch. */
+/** New workspace is on No project, with no new worktree or Base: there is no project to branch. */
 export async function expectNewWorkspaceWithNoProject(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/new(?:\?.*)?$/, { timeout: 30_000 });
-  await expect(workspaceProjectTrigger(page)).toContainText("No project", { timeout: 30_000 });
-  await expect(page.getByTestId("workspace-create-isolation-trigger")).toHaveCount(0);
+  await expectNewWorkspaceProjectSelected(page, "No project");
+  await expect(page.getByTestId("new-workspace-shortcut-isolation:worktree")).toBeDisabled();
   await expect(page.getByTestId("new-workspace-ref-picker-trigger")).toHaveCount(0);
 }
 
 export async function expectNewWorkspaceProject(page: Page, label: string): Promise<void> {
   await expect(page).toHaveURL(/\/new(?:\?.*)?$/, { timeout: 30_000 });
-  await expect(workspaceProjectTrigger(page)).toContainText(label, { timeout: 30_000 });
+  await expectNewWorkspaceProjectSelected(page, label);
 }
 
 /** Sends the prompt with Enter and waits for the created workspace to open on it. */
@@ -202,28 +204,15 @@ export async function openWorkspaceFromSidebar(page: Page, workspace: WorkspaceR
   await expect(page).toHaveURL(/\/workspace\//, { timeout: 30_000 });
 }
 
-/** Opens the Project picker and returns its option labels, top to bottom. */
-export async function openProjectPicker(page: Page): Promise<Locator> {
-  await workspaceProjectTrigger(page).click();
-  const search = page.getByPlaceholder("Search projects");
-  await expect(search).toBeVisible({ timeout: 30_000 });
-  return page.getByRole("option");
-}
-
-/** No project sits first in the Project picker, set apart from the projects by a divider. */
-export async function expectNoProjectPinnedFirst(page: Page, options: Locator): Promise<void> {
+export async function expectNoProjectPinnedFirst(options: Locator): Promise<void> {
   await expect(options.first()).toHaveText("No project");
-  await expect(page.getByTestId("combobox-pinned-separator").filter({ visible: true })).toHaveCount(
-    1,
-  );
 }
 
 export async function chooseProjectOption(options: Locator, label: string): Promise<void> {
   await options.filter({ hasText: label }).first().click();
 }
 
-export async function expectNoProjectOptionAbsent(page: Page, options: Locator): Promise<void> {
+export async function expectNoProjectOptionAbsent(options: Locator): Promise<void> {
   await expect(options.first()).toBeVisible({ timeout: 30_000 });
   await expect(options.filter({ hasText: "No project" })).toHaveCount(0);
-  await expect(page.getByTestId("combobox-pinned-separator")).toHaveCount(0);
 }

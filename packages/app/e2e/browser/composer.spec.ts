@@ -106,7 +106,7 @@ import {
 } from "../support/helpers/mock-agent";
 import {
   delayBrowserAgentCreatedStatus,
-  expectNewWorkspaceProjectSelected,
+  expectNewWorkspaceWithNothingChosen,
   openGlobalNewWorkspaceComposer,
   openNewWorkspaceComposer,
   openStartingRefPicker,
@@ -1965,7 +1965,7 @@ test.describe("Composer autocomplete, mentions, and recall", () => {
 
     await test.step("keeps New workspace off running-agent command list before a project is chosen", async () => {
       await page.goto("/new");
-      await expectNewWorkspaceProjectSelected(page, "Choose project");
+      await expectNewWorkspaceWithNothingChosen(page);
       await composerLocator(page).fill("/");
       const popover = autocompletePopover(page).first();
       await expect(popover).toContainText("Choose a project to see commands", { timeout: 30_000 });

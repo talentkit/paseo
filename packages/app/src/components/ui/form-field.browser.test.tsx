@@ -185,8 +185,9 @@ describe("SearchField", () => {
     act(() => {
       typeText(input, "opus");
     });
-    const clearButton = container.querySelector('[data-testid="models-search-clear"]');
+    const clearButton = container.querySelector<HTMLElement>('[data-testid="models-search-clear"]');
     expect(clearButton).not.toBeNull();
+    expect(clearButton?.tabIndex).toBe(-1);
 
     clickElement(clearButton);
     expect(input.value).toBe("");
@@ -195,6 +196,12 @@ describe("SearchField", () => {
     act(() => {
       typeText(input, "haiku");
     });
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }),
+      );
+    });
+    expect(input.value).toBe("haiku");
     act(() => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });

@@ -612,8 +612,7 @@ test.describe("Settings host page and connections", () => {
       await openGlobalNewWorkspaceComposer(page);
       await fillNewWorkspaceDraft(page, "Keep this unfinished prompt while I add a host.");
       const originalUrl = page.url();
-      await page.getByTestId("host-picker-trigger").click();
-      await page.getByRole("option", { name: "Add host", exact: true }).click();
+      await page.getByTestId("new-workspace-add-host").click();
       await expect(page).toHaveURL(originalUrl);
       await selectHostConnectionType(page, "direct");
       await fillDirectHostAddress(page, "127.0.0.1", String(getE2EDaemonPort()));
