@@ -37,25 +37,8 @@ Prefer `.web.*`, `.native.*`, and `.electron.*` (`PASEO_WEB_PLATFORM=electron`) 
 - **Core & protocol:** [product](docs/product.md), [glossary](docs/glossary.md), [architecture](docs/architecture.md), [data-model](docs/data-model.md), [agent-lifecycle](docs/agent-lifecycle.md), [timeline-sync](docs/timeline-sync.md), [protocol-compatibility](docs/protocol-compatibility.md) (RPC names, zod-aot), [connected-hosts](docs/connected-hosts.md), [permissions](docs/permissions.md), [hub](docs/hub.md), [mcp-server](docs/mcp-server.md), [relay-endpoint-security](docs/relay-endpoint-security.md).
 - **Providers & plugins:** [providers](docs/providers.md), [custom-providers](docs/custom-providers.md), [forge-providers](docs/forge-providers.md), [plugins](docs/plugins.md).
 - **App & UI:** [design](docs/design.md), [hover](docs/hover.md), [unistyles](docs/unistyles.md), [floating-panels](docs/floating-panels.md), [keyboard-shortcuts](docs/keyboard-shortcuts.md), [expo-router](docs/expo-router.md), [notifications](docs/notifications.md), [chat-timeline](docs/chat-timeline.md) (scroll, reveal), [running-indicators](docs/running-indicators.md), [markdown-renderer](docs/markdown-renderer.md), [mobile-panels](docs/mobile-panels.md), [explorer-sidebar](docs/explorer-sidebar.md), [terminal](docs/terminal.md) (worker, rendering, perf), [i18n](docs/i18n.md) (app and website).
-- **Craft, QA & ops:** [coding-standards](docs/coding-standards.md), [testing](docs/testing.md) (policy, ad-hoc daemon), [qa](docs/qa.md), [mobile-testing](docs/mobile-testing.md), [browser-capture-harness](docs/browser-capture-harness.md), [development](docs/development.md), [android](docs/android.md), [release](docs/release.md).
+- **Craft, QA & ops:** [coding-standards](docs/coding-standards.md), [testing](docs/testing.md) (policy, ad-hoc daemon), [qa](docs/qa.md), [mobile-testing](docs/mobile-testing.md), [browser-capture-harness](docs/browser-capture-harness.md), [development](docs/development.md), [android](docs/android.md), [fork-contributions](docs/fork-contributions.md) (changes to `talentkit/paseo` that may also go upstream), [release](docs/release.md).
 
 ## Writing docs
 
 Code, types, and tests are the source of truth; default to zero edits in `docs/`. Put only un-encodable gotchas, philosophy, and runbooks in `docs/` — no code mirrors, file catalogs, user tutorials (`public-docs/`), or QA artifacts (`.artifacts/`). Delete stale paragraphs instead of expanding them; integrate, never append; one fact, one doc. Load `writing` before editing any doc.
-
-## Fork contribution workflow
-
-This checkout is the `talentkit/paseo` fork. For fork changes that may also be proposed upstream:
-
-1. Complete and verify the change on the fork's `main` branch.
-2. Update the root `README.md` Fork Differences section to explain the fork-specific addition.
-3. Keep the complete fork change, including its README entry, in exactly one commit. Amend or squash fixups before pushing.
-4. Push that single commit to `origin/main`.
-5. Create a separate contribution branch from the latest `upstream/main`.
-6. Apply a targeted version of the change as exactly one commit. Exclude the fork's README entry and every unrelated fork change.
-7. Push the contribution branch to `origin` and open a pull request against `getpaseo/paseo:main`. Follow [PR #2558](https://github.com/getpaseo/paseo/pull/2558) as the reference structure.
-8. When addressing review feedback, amend both the contribution commit and the corresponding fork `main` commit, then update each remote with `--force-with-lease`. Keep the README change only on fork `main`.
-
-## Local overrides
-
-Also read the file `CLAUDE.local.md`, if exists.
