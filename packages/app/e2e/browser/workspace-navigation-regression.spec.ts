@@ -432,7 +432,7 @@ test.describe("Workspace navigation regression", () => {
     try {
       await page.goto(buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId));
       await waitForSidebarHydration(page);
-      await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
         timeout: 30_000,
       });
 
@@ -442,7 +442,7 @@ test.describe("Workspace navigation regression", () => {
       await expect(secondRow).toBeVisible({ timeout: 30_000 });
       await secondRow.click();
 
-      await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
         timeout: 30_000,
       });
     } finally {
@@ -488,7 +488,7 @@ test.describe("Workspace navigation regression", () => {
         workspaceId: firstWorkspace.workspaceId,
       });
       await waitForWorkspaceTabsVisible(page);
-      await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
         timeout: 30_000,
       });
       await expectSidebarWorkspaceSelected({
@@ -520,7 +520,7 @@ test.describe("Workspace navigation regression", () => {
         workspaceId: secondWorkspace.workspaceId,
       });
       await waitForWorkspaceTabsVisible(page);
-      await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
         timeout: 30_000,
       });
       await expectSidebarWorkspaceSelected({
@@ -568,7 +568,7 @@ test.describe("Workspace navigation regression", () => {
         { agentId: secondAgent.id, serverId, workspaceId: firstWorkspace.workspaceId },
       );
       await waitForWorkspaceTabsVisible(page);
-      await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
         timeout: 30_000,
       });
       await expect(secondDeckEntry).toBeVisible({ timeout: 30_000 });
@@ -585,7 +585,7 @@ test.describe("Workspace navigation regression", () => {
         workspaceId: firstWorkspace.workspaceId,
       });
       await waitForWorkspaceTabsVisible(page);
-      await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
         timeout: 30_000,
       });
       await expect(firstDeckEntry).toBeVisible({ timeout: 30_000 });
@@ -612,7 +612,7 @@ test.describe("Workspace navigation regression", () => {
       await page.reload();
       await waitForSidebarHydration(page);
       await waitForWorkspaceTabsVisible(page);
-      await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
         timeout: 30_000,
       });
       await expectSidebarWorkspaceSelected({

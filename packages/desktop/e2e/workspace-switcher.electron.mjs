@@ -1,10 +1,15 @@
 import { expect } from "@playwright/test";
 
+/** The web URL also names the workspace's focused tab, as in `?agent=<id>`. */
+function workspaceUrl(workspaceId) {
+  return new RegExp(`/workspace/${workspaceId}(?:\\?|$)`);
+}
+
 async function switchToWorkspace(page, serverId, workspaceId) {
   const row = page.getByTestId(`sidebar-workspace-row-${serverId}:${workspaceId}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/workspace/${workspaceId}$`), { timeout: 30_000 });
+  await expect(page).toHaveURL(workspaceUrl(workspaceId), { timeout: 30_000 });
   await expect(row).toHaveAttribute("aria-selected", "true");
 }
 
@@ -95,7 +100,7 @@ export async function runWorkspaceSwitcherDesktopRegression({
     keyCode: "Control",
     modifiers: [],
   });
-  await expect(page).toHaveURL(new RegExp(`/workspace/${evictTwoId}$`), { timeout: 15_000 });
+  await expect(page).toHaveURL(workspaceUrl(evictTwoId), { timeout: 15_000 });
   await expect(page.getByTestId("workspace-switcher-hud")).toHaveCount(0);
 
   // Return to original (MRU now: original -> evictTwo -> evictOne), refocus embedded <webview>,
@@ -150,7 +155,7 @@ export async function runWorkspaceSwitcherDesktopRegression({
     modifiers: [],
   });
   await expect(hud).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/workspace/${evictOneId}$`), { timeout: 15_000 });
+  await expect(page).toHaveURL(workspaceUrl(evictOneId), { timeout: 15_000 });
 
   // 2. Pending Escape inside embedded <webview> cancels before release without switching.
   await switchToWorkspace(page, serverId, originalId);
@@ -177,7 +182,7 @@ export async function runWorkspaceSwitcherDesktopRegression({
   });
   // Wait past the 110ms hold delay to confirm the pending session was cancelled and never opens.
   await page.waitForTimeout(180);
-  await expect(page).toHaveURL(new RegExp(`/workspace/${originalId}$`), { timeout: 10_000 });
+  await expect(page).toHaveURL(workspaceUrl(originalId), { timeout: 10_000 });
   await expect(page.getByTestId("workspace-switcher-hud")).toHaveCount(0);
 
   // 2b. Unrelated forwarded shortcut (Ctrl+Z outside editable) while holding Control must NOT
@@ -269,7 +274,7 @@ export async function runWorkspaceSwitcherDesktopRegression({
     keyCode: "Control",
     modifiers: [],
   });
-  await expect(page).toHaveURL(new RegExp(`/workspace/${originalId}$`), { timeout: 15_000 });
+  await expect(page).toHaveURL(workspaceUrl(originalId), { timeout: 15_000 });
   await expect(page.getByTestId("workspace-switcher-hud")).toHaveCount(0);
 
   await call("browser_close_tab", { browserId }).catch(() => {});

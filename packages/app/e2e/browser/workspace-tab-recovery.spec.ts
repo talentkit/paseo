@@ -96,6 +96,11 @@ async function measureNewTabLauncherBoxes(page: Page) {
   return result;
 }
 
+/** A reload reopens the tab the address names, so archived tabs must have left it first. */
+async function expectArchivedTabsClosed(page: Page): Promise<void> {
+  await expect.poll(() => new URL(page.url()).search).toBe("");
+}
+
 test.describe("tab recovery", () => {
   test("reopens closed agent and utility tabs, handles undo toast and bulk close, and skips terminals", async ({
     page,
@@ -267,6 +272,7 @@ test.describe("tab recovery", () => {
           workspaceId: workspace.workspaceId,
           titles: ["Alpha archived", "Beta archived"],
         });
+        await expectArchivedTabsClosed(page);
         await page.reload();
         await expect(panel).toBeVisible({ timeout: 30_000 });
         const archivedRows = panel.locator(
@@ -284,6 +290,7 @@ test.describe("tab recovery", () => {
           workspaceId: workspace.workspaceId,
           titles,
         });
+        await expectArchivedTabsClosed(page);
         await page.reload();
         await expect(panel).toBeVisible({ timeout: 30_000 });
         const archivedRows = panel.locator(

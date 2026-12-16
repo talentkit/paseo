@@ -52,6 +52,7 @@ import {
   hasGithubAuth,
   type LocalGhPrFixture,
 } from "../support/helpers/github-fixtures";
+import { expectAppRoute } from "../support/helpers/route-assertions";
 import { getServerId } from "../support/helpers/server-id";
 import { selectSidebarStatusGrouping } from "../support/helpers/sidebar";
 import { getE2EDaemonPort } from "../support/helpers/daemon-port";
@@ -476,12 +477,9 @@ test.describe("New workspace flow", () => {
       createdWorktreeDirectories.add(createdWorkspace.workspaceDirectory);
 
       expect(createdWorkspace.workspaceId).not.toBe(openedProject.workspaceId);
-      await expect(page).toHaveURL(
-        buildHostWorkspaceRoute(serverId, createdWorkspace.workspaceId),
-        {
-          timeout: 30_000,
-        },
-      );
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, createdWorkspace.workspaceId), {
+        timeout: 30_000,
+      });
 
       const createdWorkspaceRow = page.getByTestId(
         `sidebar-workspace-row-${serverId}:${createdWorkspace.workspaceId}`,
@@ -572,12 +570,9 @@ test.describe("New workspace flow", () => {
       });
       createdWorktreeDirectories.add(createdWorkspace.workspaceDirectory);
 
-      await expect(page).toHaveURL(
-        buildHostWorkspaceRoute(serverId, createdWorkspace.workspaceId),
-        {
-          timeout: 30_000,
-        },
-      );
+      await expectAppRoute(page, buildHostWorkspaceRoute(serverId, createdWorkspace.workspaceId), {
+        timeout: 30_000,
+      });
 
       const activeWorkspaceDeckEntry = page
         .getByTestId(`workspace-deck-entry-${serverId}:${createdWorkspace.workspaceId}`)
