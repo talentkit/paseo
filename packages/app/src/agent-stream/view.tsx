@@ -94,9 +94,10 @@ import { resolveStreamRenderStrategy } from "./strategy-resolver";
 import { getInitialEndPinMode } from "./native-end-pin";
 import { type StreamSegmentRenderers, type StreamViewportHandle } from "./strategy";
 import { renderStreamRow, type RenderStreamItem } from "./stream-row";
-import { type NearBottom, useIsNearBottom, useNearBottom } from "./near-bottom";
+import { type NearBottom, useFollowOutput, useIsNearBottom, useNearBottom } from "./near-bottom";
 import { ChatOutlineRail } from "@/agent-stream/chat-outline/rail";
 import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
+import { usePromptLink } from "@/agent-stream/chat-outline/use-prompt-link";
 import { CHAT_COLUMN_RAIL_DATASET, useChatOutlineRail } from "@/chat-rail";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
@@ -531,6 +532,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [isMobile],
     );
     const nearBottom = useNearBottom(agentId);
+    const followOutput = useFollowOutput(agentId);
     const [expandedInlineToolCallIds, setExpandedInlineToolCallIds] = useState<Set<string>>(
       new Set(),
     );
@@ -553,6 +555,12 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     );
     const timelineEpoch = useSessionStore(
       (state) => state.sessions[resolvedServerId]?.agentTimelineCursor.get(agentId)?.epoch ?? null,
+    );
+    // Prompt links jump with the same timeline pages as the outline.
+    const supportsPromptLinks = useSessionStore(
+      (state) =>
+        isWeb &&
+        state.sessions[resolvedServerId]?.serverInfo?.features?.agentTimelinePromptIndex === true,
     );
     const timelineRewindSeq = useSessionStore((state) => {
       const rewind = state.sessions[resolvedServerId]?.agentTimelineLatestRewind.get(agentId);
@@ -827,10 +835,22 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       tail: effectiveStreamItems,
       head: effectiveStreamHead,
       enabled: outlineRail.enabled,
+      linkable: supportsPromptLinks,
       viewportRef,
       onJumpError: handleTimelineHistoryLoadError,
       mountedHistoryMessageIds,
       revealLoadedMessage: revealLoadedHistory,
+    });
+    const jumpToPrompt = usePromptLink({
+      serverId: resolvedServerId,
+      agentId,
+      activePrompt: chatOutline.activePrompt,
+      followOutput,
+      detached: isTimelineDetached,
+      jumpToPrompt: chatOutline.jumpToPrompt,
+      timelineLoaded: timelineEpoch !== null && isAuthoritativeHistoryReady,
+      visible: isActive,
+      enabled: supportsPromptLinks,
     });
 
     useImperativeHandle(
@@ -1461,6 +1481,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                       suppressInitialHide,
                       onInitialHistoryVisibilityChange,
                       onNearBottomChange: nearBottom.set,
+                      onFollowOutputChange: followOutput.set,
                       onReadingPositionChange: handleReadingPositionChange,
                       onNearHistoryStart: loadOlder,
                       isLoadingOlderHistory: isLoadingOlder,
@@ -1485,7 +1506,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 <ChatOutlineRail
                   prompts={chatOutline.prompts}
                   activePrompt={chatOutline.activePrompt}
-                  onJumpToPrompt={chatOutline.jumpToPrompt}
+                  onJumpToPrompt={jumpToPrompt}
                 />
               ) : null}
               <ScrollToBottomButton

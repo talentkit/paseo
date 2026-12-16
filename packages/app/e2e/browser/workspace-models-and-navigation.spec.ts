@@ -1629,12 +1629,9 @@ test.describe("Workspace navigation regression", () => {
       await test.step("cold workspace URL keeps sidebar workspace navigation functional", async () => {
         await page.goto(buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId));
         await waitForSidebarHydration(page);
-        await expect(page).toHaveURL(
-          buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId),
-          {
-            timeout: 30_000,
-          },
-        );
+        await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+          timeout: 30_000,
+        });
 
         const secondRow = page.getByTestId(
           workspaceRowTestId(secondWorkspace.workspaceId, serverId),
@@ -1642,12 +1639,9 @@ test.describe("Workspace navigation regression", () => {
         await expect(secondRow).toBeVisible({ timeout: 30_000 });
         await secondRow.click();
 
-        await expect(page).toHaveURL(
-          buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId),
-          {
-            timeout: 30_000,
-          },
-        );
+        await expectAppRoute(page, buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
+          timeout: 30_000,
+        });
       });
 
       const firstAgent = await createMockIdleAgent(firstWorkspace.client, {
@@ -1677,12 +1671,9 @@ test.describe("Workspace navigation regression", () => {
           workspaceId: firstWorkspace.workspaceId,
         });
         await waitForWorkspaceTabsVisible(page);
-        await expect(page).toHaveURL(
-          buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId),
-          {
-            timeout: 30_000,
-          },
-        );
+        await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+          timeout: 30_000,
+        });
         await expectSidebarWorkspaceSelected({
           page,
           serverId,
@@ -1712,12 +1703,9 @@ test.describe("Workspace navigation regression", () => {
           workspaceId: secondWorkspace.workspaceId,
         });
         await waitForWorkspaceTabsVisible(page);
-        await expect(page).toHaveURL(
-          buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId),
-          {
-            timeout: 30_000,
-          },
-        );
+        await expectAppRoute(page, buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
+          timeout: 30_000,
+        });
         await expectSidebarWorkspaceSelected({
           page,
           serverId,
@@ -1752,12 +1740,9 @@ test.describe("Workspace navigation regression", () => {
           workspaceId: firstWorkspace.workspaceId,
         });
         await waitForWorkspaceTabsVisible(page);
-        await expect(page).toHaveURL(
-          buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId),
-          {
-            timeout: 30_000,
-          },
-        );
+        await expectAppRoute(page, buildHostWorkspaceRoute(serverId, secondWorkspace.workspaceId), {
+          timeout: 30_000,
+        });
         await expect(secondDeckEntry).toBeVisible({ timeout: 30_000 });
         await expectWorkspaceTabVisible(page, secondAgent.id);
         await expectWorkspaceTabHidden(page, firstAgent.id);
@@ -1772,12 +1757,9 @@ test.describe("Workspace navigation regression", () => {
           workspaceId: firstWorkspace.workspaceId,
         });
         await waitForWorkspaceTabsVisible(page);
-        await expect(page).toHaveURL(
-          buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId),
-          {
-            timeout: 30_000,
-          },
-        );
+        await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+          timeout: 30_000,
+        });
         await expect(firstDeckEntry).toBeVisible({ timeout: 30_000 });
         await expect(secondDeckEntry).toBeAttached();
         await expect(secondDeckEntry).toBeHidden();
@@ -1806,12 +1788,9 @@ test.describe("Workspace navigation regression", () => {
         await page.reload();
         await waitForSidebarHydration(page);
         await waitForWorkspaceTabsVisible(page);
-        await expect(page).toHaveURL(
-          buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId),
-          {
-            timeout: 30_000,
-          },
-        );
+        await expectAppRoute(page, buildHostWorkspaceRoute(serverId, firstWorkspace.workspaceId), {
+          timeout: 30_000,
+        });
         await expectSidebarWorkspaceSelected({
           page,
           serverId,

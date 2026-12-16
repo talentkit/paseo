@@ -66,7 +66,7 @@ test("plugin clients survive browser Back/Forward and reload-then-Back, keep aud
     await test.step("Back and Forward between workspace and Settings keeps the plugin running", async () => {
       await probe.openSettingsViaUi();
       await page.goBack();
-      await expect(page).toHaveURL(new RegExp(`/workspace/${probe.workspaceId}$`));
+      await expect(page).toHaveURL(new RegExp(`/workspace/${probe.workspaceId}(\\?|$)`));
       await page.goForward();
       await expect(page).toHaveURL(/\/settings\/general$/);
       await probe.expectCounts({ starts: 1, stops: 0 });
@@ -83,7 +83,7 @@ test("plugin clients survive browser Back/Forward and reload-then-Back, keep aud
       await page.reload();
       await probe.expectCounts({ starts: 1, stops: 0 });
       await page.goBack();
-      await expect(page).toHaveURL(new RegExp(`/workspace/${probe.workspaceId}$`));
+      await expect(page).toHaveURL(new RegExp(`/workspace/${probe.workspaceId}(\\?|$)`));
       await probe.expectCounts({ starts: 1, stops: 0 });
       await probe.expectSidebarItemVisible();
     });

@@ -55,7 +55,7 @@ const modifier = process.platform === "darwin" ? "Meta" : "Control";
 // Workspace switching
 
 async function expectOpenWorkspace(page: Page, workspaceId: string): Promise<void> {
-  await expect(page).toHaveURL(new RegExp(`/workspace/${workspaceId}$`));
+  await expect(page).toHaveURL(new RegExp(`/workspace/${workspaceId}(\\?|$)`));
   await expectSidebarWorkspaceSelected({ page, serverId: getServerId(), workspaceId });
 }
 
@@ -346,7 +346,7 @@ test.describe("Switching between workspaces", () => {
 
           await page.keyboard.press("Tab");
           await expectHighlightedRow(hud, switcherRow(hud, beta));
-          await expect(page).toHaveURL(new RegExp(`/workspace/${delta}$`));
+          await expect(page).toHaveURL(new RegExp(`/workspace/${delta}(\\?|$)`));
           await page.keyboard.press("Tab");
           await expectHighlightedRow(hud, switcherRow(hud, alpha));
           await page.keyboard.press("Shift+Tab");
@@ -367,7 +367,7 @@ test.describe("Switching between workspaces", () => {
           await page.keyboard.up("Alt");
         }
         await expect(hudRoot).toHaveCount(0);
-        await expect(page).toHaveURL(new RegExp(`/workspace/${beta}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${beta}(\\?|$)`));
       });
 
       await test.step("pressing a digit jumps directly to that row", async () => {
@@ -379,14 +379,14 @@ test.describe("Switching between workspaces", () => {
           await page.keyboard.up("Alt");
         }
         await expect(hudRoot).toHaveCount(0);
-        await expect(page).toHaveURL(new RegExp(`/workspace/${alpha}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${alpha}(\\?|$)`));
       });
 
       await test.step("Command Center opens a sticky switcher that commits on Enter", async () => {
         await openStickySwitcher(page);
         await page.keyboard.press("Enter");
         await expect(hudRoot).toHaveCount(0);
-        await expect(page).toHaveURL(new RegExp(`/workspace/${beta}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${beta}(\\?|$)`));
       });
 
       await test.step("selecting a workspace archived while listed stays put", async () => {
@@ -403,7 +403,7 @@ test.describe("Switching between workspaces", () => {
 
         await staleRow.click();
         await expect(hudRoot).toHaveCount(0);
-        await expect(page).toHaveURL(new RegExp(`/workspace/${beta}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${beta}(\\?|$)`));
       });
     } finally {
       await project.cleanup();

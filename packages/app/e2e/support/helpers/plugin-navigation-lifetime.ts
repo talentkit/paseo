@@ -121,7 +121,7 @@ export async function withNavigationLifetimeProbe(
         },
         async returnToWorkspaceFromSettings() {
           await clickSettingsBackToWorkspace(page);
-          await expect(page).toHaveURL(new RegExp(`/workspace/${workspace.workspaceId}$`));
+          await expect(page).toHaveURL(new RegExp(`/workspace/${workspace.workspaceId}(\\?|$)`));
         },
         async openPluginSurface() {
           await page.getByRole("button", { name: SIDEBAR_ITEM_TITLE, exact: true }).click();

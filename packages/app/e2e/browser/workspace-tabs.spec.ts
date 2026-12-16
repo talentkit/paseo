@@ -737,7 +737,8 @@ test.describe("Workspace tab recovery", () => {
           ...owner,
           titles: ["Alpha archived", "Beta archived"],
         });
-        await page.reload();
+        // The address can name an archived tab, which a reload would reopen.
+        await gotoWorkspace(page, workspace.workspaceId);
         await expect(archivedRows).toHaveCount(2, { timeout: 30_000 });
         await expect(showAll).toHaveCount(0);
         expect(await readLauncherNames(panel)).toEqual(launchers);
@@ -748,7 +749,8 @@ test.describe("Workspace tab recovery", () => {
           ...owner,
           titles: numberedTitles("Batch archived", 23),
         });
-        await page.reload();
+        // The address can name an archived tab, which a reload would reopen.
+        await gotoWorkspace(page, workspace.workspaceId);
         await expect(archivedRows).toHaveCount(3, { timeout: 30_000 });
         await expect(archivedRows.nth(2)).toBeInViewport({ ratio: 1 });
         await expect(showAll).toBeVisible();

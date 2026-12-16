@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { buildHostWorkspaceRoute } from "@/utils/host-routes";
+import { routeWithoutWorkspaceTab } from "./route-assertions";
 
 const ROOT_LAYOUT_SELECTOR = '[data-testid="wide-shell"]';
 const ROOT_LAYOUT_MARKER_ATTR = "data-e2e-root-marker";
@@ -162,13 +163,13 @@ export async function expectRouteStaysOnWorkspace(
       history: [...(win.__e2eRouteHistory ?? [])],
     };
   });
-  const firstTargetIndex = observed.history.findIndex((entry) =>
-    entry.endsWith(`:${expectedRoute}`),
-  );
+  // The URL sync names the focused tab in the query, which is not a route change.
+  const routes = observed.history.map((entry) => {
+    const separator = entry.indexOf(":");
+    return routeWithoutWorkspaceTab(new URL(entry.slice(separator + 1), page.url()).href);
+  });
+  const firstTargetIndex = routes.indexOf(expectedRoute);
   expect(firstTargetIndex).toBeGreaterThanOrEqual(0);
-  const transitionsAfterArrival = observed.history.slice(firstTargetIndex);
-  expect(transitionsAfterArrival).toEqual(
-    transitionsAfterArrival.map((entry) => `${entry.split(":")[0]}:${expectedRoute}`),
-  );
-  expect(observed.current).toBe(expectedRoute);
+  expect(new Set(routes.slice(firstTargetIndex))).toEqual(new Set([expectedRoute]));
+  expect(routeWithoutWorkspaceTab(new URL(observed.current, page.url()).href)).toBe(expectedRoute);
 }

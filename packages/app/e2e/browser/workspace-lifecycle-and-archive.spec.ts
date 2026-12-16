@@ -524,7 +524,7 @@ test.describe("Workspace archive undo", () => {
 
       await undoButton(page).click();
       await workspaceRow(page, worktree.workspaceId).click();
-      await expect(page).toHaveURL(new RegExp(`/workspace/${worktree.workspaceId}$`));
+      await expect(page).toHaveURL(new RegExp(`/workspace/${worktree.workspaceId}(\\?|$)`));
 
       await pressArchiveShortcut(page);
       await expectWorkspaceAbsentFromSidebar(page, worktree.workspaceId);

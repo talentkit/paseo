@@ -109,7 +109,7 @@ test.describe("Fast MRU workspace switcher on desktop", () => {
 
       await test.step("quick Ctrl+Tab from terminal focus flips straight to previous workspace", async () => {
         await page.keyboard.press("Control+Tab");
-        await expect(page).toHaveURL(new RegExp(`/workspace/${betaId}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${betaId}(\\?|$)`));
         await expectSidebarWorkspaceSelected({ page, serverId, workspaceId: betaId });
         await expect(page.getByTestId("workspace-switcher-hud")).toHaveCount(0);
       });
@@ -131,7 +131,7 @@ test.describe("Fast MRU workspace switcher on desktop", () => {
 
         await page.keyboard.up("Control");
         await expect(hud).toHaveCount(0);
-        await expect(page).toHaveURL(new RegExp(`/workspace/${alphaId}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${alphaId}(\\?|$)`));
       });
 
       await test.step("forwarded guest webview keyDown + keyUp commits and pending Escape cancels", async () => {
@@ -169,7 +169,7 @@ test.describe("Fast MRU workspace switcher on desktop", () => {
             repeat: false,
           },
         ]);
-        await expect(page).toHaveURL(new RegExp(`/workspace/${alphaId}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${alphaId}(\\?|$)`));
 
         // Forwarded guest Ctrl+Tab followed by Control keyUp flips immediately to Beta.
         await emitGuestShortcutInputs(page, [
@@ -195,7 +195,7 @@ test.describe("Fast MRU workspace switcher on desktop", () => {
             repeat: false,
           },
         ]);
-        await expect(page).toHaveURL(new RegExp(`/workspace/${betaId}$`));
+        await expect(page).toHaveURL(new RegExp(`/workspace/${betaId}(\\?|$)`));
       });
     } finally {
       await project.cleanup();

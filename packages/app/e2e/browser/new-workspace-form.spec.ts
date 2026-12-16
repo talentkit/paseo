@@ -50,6 +50,7 @@ import {
   type SeedDaemonClient,
   type SeededWorkspace,
 } from "../support/helpers/seed-client";
+import { expectAppRoute } from "../support/helpers/route-assertions";
 import { getServerId } from "../support/helpers/server-id";
 import { seedSavedSettingsHosts } from "../support/helpers/settings";
 import {
@@ -310,7 +311,7 @@ async function coldRestoreWorkspace(page: Page, project: SeededWorkspace): Promi
     workspaceId: project.workspaceId,
   });
   await page.goto("/");
-  await expect(page).toHaveURL(route, { timeout: 60_000 });
+  await expectAppRoute(page, route, { timeout: 60_000 });
   await waitForSidebarHydration(page);
 }
 
@@ -534,7 +535,7 @@ test.describe("New workspace form", () => {
         await saveOfflineHostsFirst(page, staleSelection);
         const route = buildHostWorkspaceRoute(getServerId(), projectB.workspaceId);
         await page.goto(route);
-        await expect(page).toHaveURL(route, { timeout: 60_000 });
+        await expectAppRoute(page, route, { timeout: 60_000 });
         await waitForSidebarHydration(page);
         await openGlobalNewWorkspaceComposer(page);
         await expectConnectedHostPreselected(page, onlyProjectB);

@@ -23,6 +23,7 @@ Keep `RootErrorBoundary` above `ExpoRoot` in `src/root-app.tsx` and reload to `/
 - Repeated global hops must `POP_TO` the mounted host route or Expo Router appends hidden workspace decks. See [retained panel measurement rules](coding-standards.md#retained-panel-measurements).
 - Direct `window.history.replaceState` calls must pass `window.history.state` (Expo Router stores the entry id there).
 - Hidden host routes retain local params while app-wide routes are foregrounded; active-workspace observers must prefer the pathname except during cold mount (`/`).
+- On web the workspace route names its focused tab (`?agent=`, `?terminal=`, `?file=`) and the prompt being read (`&prompt=<seq>`), written by `src/navigation/workspace-tab-url-sync.web.ts`. Write them with `setParams`, not `history.replaceState`: Back to a URL the router did not record rebuilds navigation state from the path and remounts the root layout. E2E route assertions use `expectAppRoute`, which ignores these params unless the expected route names one.
 - Read required params locally via `useLocalSearchParams()` or host route context, never global search params (retained screens would observe other workspaces' requests).
 
 ## Native Stack & Appearance

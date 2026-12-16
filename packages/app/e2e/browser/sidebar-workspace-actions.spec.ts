@@ -23,6 +23,7 @@ import {
 import { projectEquivalenceViewKey } from "../support/helpers/project-view-key";
 import { escapeRegex } from "../support/helpers/regex";
 import { seedWorkspace, type SeededWorkspace } from "../support/helpers/seed-client";
+import { routeWithoutWorkspaceTab } from "../support/helpers/route-assertions";
 import { getServerId } from "../support/helpers/server-id";
 import { expectOpenTabCount } from "../support/helpers/sheet";
 import {
@@ -400,7 +401,8 @@ async function reopenWorkspaceAfterBackgroundTurn(
   workspace: MockAgentWorkspace,
   prompt: string,
 ): Promise<void> {
-  const route = page.url();
+  // The address bar names the focused agent, which would reopen it like an open intent.
+  const route = routeWithoutWorkspaceTab(page.url());
   await page.goto("about:blank");
   await workspace.client.sendAgentMessage(workspace.agentId, prompt);
   await workspace.client.waitForFinish(workspace.agentId, 20_000);

@@ -1618,7 +1618,10 @@ test.describe("Settings toggle, route focus, and send shortcuts", () => {
         ).toBeVisible();
 
         await pressSettingsToggleShortcut(page);
-        await expect(page).toHaveURL(buildHostWorkspaceRoute(serverId, workspace.workspaceId));
+        await expectAppRoute(
+          page,
+          `${buildHostWorkspaceRoute(serverId, workspace.workspaceId)}?agent=${secondAgent.id}`,
+        );
         await waitForTabBar(page);
         await expectAgentTabActive(page, secondAgent.id);
         await expectComposerText(input, "Keep this short draft in the composer");
