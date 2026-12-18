@@ -371,6 +371,18 @@ function compatibleBearerPassword(password: string | null): string | null {
   return password && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(password) ? password : null;
 }
 
+/**
+ * A daemon password as WebSocket upgrade credentials, which a proxy in front of the
+ * daemon can check before any frame is sent. Null when the password can't be a header token.
+ */
+export function passwordUpgradeCredentials(
+  password: string,
+): { headers: Record<string, string>; protocols: string[] } | null {
+  const bearer = compatibleBearerPassword(password);
+  if (!bearer) return null;
+  return { headers: { Authorization: `Bearer ${bearer}` }, protocols: [`paseo.bearer.${bearer}`] };
+}
+
 type HelloAuth =
   | { kind: "password"; password: string }
   // COMPAT(ownerIpc): added in v0.21.4, remove after 2027-06-15.
@@ -623,16 +635,12 @@ function chooseConnectionAuth(config: DaemonClientConfig): {
       ...(config.pluginAuth.pluginId ? { pluginId: config.pluginAuth.pluginId } : {}),
       ...(config.pluginAuth.payload ? { payload: config.pluginAuth.payload } : {}),
     };
-  const headers: Record<string, string> = {};
-  const compatibleBearer = compatibleBearerPassword(password);
   // COMPAT(headerAuth): added in v0.9.1, remove after 2027-03-24.
-  if (compatibleBearer) headers.Authorization = `Bearer ${compatibleBearer}`;
-  else if (config.authHeader) headers.Authorization = config.authHeader;
-  return {
-    helloAuth,
-    headers,
-    ...(compatibleBearer ? { protocols: [`paseo.bearer.${compatibleBearer}`] } : {}),
-  };
+  const upgrade = password ? passwordUpgradeCredentials(password) : null;
+  if (upgrade) return { helloAuth, ...upgrade };
+  const headers: Record<string, string> = {};
+  if (config.authHeader) headers.Authorization = config.authHeader;
+  return { helloAuth, headers };
 }
 
 function extractCorrelatedResponseIdentity(input: unknown): CorrelatedResponseIdentity | null {
