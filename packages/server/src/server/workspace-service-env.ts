@@ -20,6 +20,13 @@ function buildLocalServiceUrl(port: number): string {
   return `http://localhost:${port}`;
 }
 
+/**
+ * Vite 6+ answers only localhost and IP Host names unless told otherwise, so a Vite
+ * service shared through a Cloudflare Quick Tunnel would reject its own public link.
+ * Vite reads this variable on top of the project's `server.allowedHosts`.
+ */
+const CLOUDFLARE_QUICK_TUNNEL_HOSTS = ".trycloudflare.com";
+
 export function buildWorkspaceServiceEnv(
   options: BuildWorkspaceServiceEnvOptions,
 ): Record<string, string> {
@@ -35,6 +42,7 @@ export function buildWorkspaceServiceEnv(
     HOST: resolveServiceBindHost(options.daemonListenHost),
     PASEO_PORT: String(selfPeer.port),
     PASEO_URL: buildLocalServiceUrl(selfPeer.port),
+    __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: CLOUDFLARE_QUICK_TUNNEL_HOSTS,
   };
 
   for (const peer of options.peers) {
