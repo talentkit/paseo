@@ -26,6 +26,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 17. **Browser tabs reach hosts behind an authenticating proxy.** Desktop browser tabs routed through a remote host open their own connection to it. For a direct TCP host, that connection now carries the host's saved password on the WebSocket upgrade, as the main connection does, so a reverse proxy that checks it lets the tab through instead of failing with "Tunnel transport failed". Relays never receive the password.
 
+18. **Vite services work through Cloudflare Quick Tunnels.** Services started from `paseo.json` get `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.trycloudflare.com`, so a Vite dev server accepts its tunnel link instead of answering 403 "Blocked request". Projects need no `server.allowedHosts` change.
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>

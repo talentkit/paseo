@@ -61,6 +61,7 @@ describe("buildWorkspaceServiceEnv", () => {
       PASEO_SERVICE_API_URL: "http://localhost:4000",
       PASEO_SERVICE_WEB_PORT: "5173",
       PASEO_SERVICE_WEB_URL: "http://localhost:5173",
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: ".trycloudflare.com",
     });
   });
 
