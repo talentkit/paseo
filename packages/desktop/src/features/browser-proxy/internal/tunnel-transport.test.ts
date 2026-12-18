@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, type IncomingHttpHeaders } from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -155,6 +155,7 @@ async function localRelay() {
     markControlReady = resolve;
   });
   const clients = new Map<string, { socket: WebSocket; queued: [RawData, boolean][] }>();
+  const clientUpgrades: IncomingHttpHeaders[] = [];
   let next = 0;
   wss.on("connection", (socket, request) => {
     const url = new URL(request.url ?? "/ws", "http://relay.test");
@@ -166,6 +167,7 @@ async function localRelay() {
       return;
     }
     if (url.searchParams.get("role") === "client") {
+      clientUpgrades.push(request.headers);
       const id = `conn-${++next}`;
       const entry = { socket, queued: [] as [RawData, boolean][] };
       clients.set(id, entry);
@@ -192,7 +194,52 @@ async function localRelay() {
     wss.close();
     await closeServer(server);
   });
-  return { endpoint: `127.0.0.1:${(server.address() as AddressInfo).port}`, controlReady };
+  return {
+    endpoint: `127.0.0.1:${(server.address() as AddressInfo).port}`,
+    controlReady,
+    clientUpgrades,
+  };
+}
+
+/**
+ * A reverse proxy in front of a daemon that admits a WebSocket upgrade only with
+ * the bearer protocol for `token`, then forwards the raw bytes.
+ */
+async function bearerCheckingProxy(daemonPort: number, token: string): Promise<number> {
+  const server = createHttpServer((_request, response) => {
+    response.statusCode = 404;
+    response.end();
+  });
+  const sockets = new Set<net.Socket>();
+  server.on("upgrade", (request, socket: net.Socket, head: Buffer) => {
+    sockets.add(socket);
+    const offered = String(request.headers["sec-websocket-protocol"] ?? "")
+      .split(",")
+      .map((protocol) => protocol.trim());
+    if (!offered.includes(`paseo.bearer.${token}`)) {
+      socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    const upstream = net.connect(daemonPort, "127.0.0.1", () => {
+      const lines = [`${request.method} ${request.url} HTTP/1.1`];
+      for (let i = 0; i < request.rawHeaders.length; i += 2) {
+        lines.push(`${request.rawHeaders[i]}: ${request.rawHeaders[i + 1]}`);
+      }
+      upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
+      upstream.write(head);
+      socket.pipe(upstream).pipe(socket);
+    });
+    sockets.add(upstream);
+    upstream.on("error", () => socket.destroy());
+    socket.on("error", () => upstream.destroy());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  cleanup.push(async () => {
+    for (const socket of sockets) socket.destroy();
+    await closeServer(server);
+  });
+  return (server.address() as AddressInfo).port;
 }
 
 /**
@@ -263,7 +310,22 @@ describe("openTunnelWireConnection", { timeout: DAEMON_TEST_TIMEOUT_MS }, () => 
     expect(await httpGetThroughWire(wire, port)).toMatch(/^HTTP\/1\.1 200 OK[\s\S]*direct ok$/);
   });
 
-  test("relay: the handshake runs inside the E2EE channel", async () => {
+  test("direct TCP: a proxy in front of the daemon gets the saved password on the upgrade", async () => {
+    const port = await httpTarget("proxied ok");
+    const b = await daemon();
+    const proxyPort = await bearerCheckingProxy(b.port, "proxy-token");
+    // The pane's error before the fix.
+    await expect(open(`tcp://127.0.0.1:${proxyPort}`, await ticketFor(b))).rejects.toThrow(
+      "Tunnel transport failed",
+    );
+    const wire = await open(
+      `tcp://127.0.0.1:${proxyPort}?password=proxy-token`,
+      await ticketFor(b),
+    );
+    expect(await httpGetThroughWire(wire, port)).toMatch(/proxied ok$/);
+  });
+
+  test("relay: the handshake runs inside the E2EE channel, and the relay never gets the password", async () => {
     const port = await httpTarget("relay ok");
     const relay = await localRelay();
     const b = await daemon({
@@ -283,10 +345,16 @@ describe("openTunnelWireConnection", { timeout: DAEMON_TEST_TIMEOUT_MS }, () => 
           relay: { endpoint: relay.endpoint, useTls: false },
           minimumSecurityMode: "protected",
         },
+        password: "relay-secret",
       }),
       await ticketFor(b),
     );
     expect(await httpGetThroughWire(wire, port)).toMatch(/relay ok$/);
+    expect(relay.clientUpgrades).not.toHaveLength(0);
+    for (const headers of relay.clientUpgrades) {
+      expect(headers.authorization).toBeUndefined();
+      expect(headers["sec-websocket-protocol"] ?? "").not.toContain("relay-secret");
+    }
   });
 
   test.skipIf(process.platform === "win32")(

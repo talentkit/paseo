@@ -1,5 +1,7 @@
 import {
   createHostTransportFactory,
+  parseHostTarget,
+  passwordUpgradeCredentials,
   type DaemonTransport,
   type HostTransportOptions,
   type HostTransportSpec,
@@ -196,6 +198,18 @@ function openTunnelOnTransport(
   });
 }
 
+/**
+ * The ticket authorizes the tunnel, so the daemon needs no password on this socket.
+ * A proxy in front of a direct daemon may still check one on the upgrade, as it does
+ * for the main connection. A relay only routes, so it never receives the password.
+ */
+function upgradeCredentialsFor(target: HostTransportSpec) {
+  if (typeof target !== "string") return null;
+  const parsed = parseHostTarget(target);
+  if (parsed.kind !== "socket" || parsed.offer || !parsed.password) return null;
+  return passwordUpgradeCredentials(parsed.password);
+}
+
 export async function openTunnelWireConnection(
   input: OpenTunnelWireInput,
 ): Promise<TunnelWireConnection> {
@@ -204,6 +218,6 @@ export async function openTunnelWireConnection(
     sshEnv: buildSshSpawnEnv(),
     connectTimeoutMs: timeoutMs,
     ...(input.localCredential ? { localCredential: input.localCredential } : {}),
-  })({ url: TRANSPORT_URL });
+  })({ url: TRANSPORT_URL, ...upgradeCredentialsFor(input.target) });
   return await openTunnelOnTransport(transport, { ticket: input.ticket, timeoutMs });
 }

@@ -131,6 +131,34 @@ describe("classifyHostBrowserRouting", () => {
     );
   });
 
+  it("carries the saved password only on direct TCP targets", () => {
+    expect(
+      classifyHostBrowserRouting({
+        serverId: "remote-tcp",
+        password: "proxy-token",
+        connections: [{ ...remoteTcp, useTls: true }],
+        activeConnection: {
+          type: "directTcp",
+          endpoint: "10.0.0.5:6767",
+          display: "10.0.0.5:6767",
+        },
+        activeConnectionId: remoteTcp.id,
+        connectionStatus: "online",
+        features: { networkTunnel: true },
+        origin: null,
+      }),
+    ).toEqual({
+      kind: "remote",
+      support: "supported",
+      target: "tcp://10.0.0.5:6767?ssl=true&password=proxy-token",
+    });
+
+    expect(extractBrowserProxyTarget("remote-ssh", remoteSsh, "secret")).toBe("ssh://devbox:2222");
+    expect(extractBrowserProxyTarget("remote-relay", relayConn, "secret")).toBe(
+      "relay://relay.paseo.sh:443/remote-relay?key=AAAA&ssl=true&security=protected",
+    );
+  });
+
   it("fails closed for old daemons, connecting hosts, and offline remote hosts", () => {
     expect(
       classifyHostBrowserRouting({

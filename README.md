@@ -24,6 +24,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 16. **Links to workspace tabs and prompts on the web.** The address bar names the focused tab of the open workspace, as in `/workspace/<id>?agent=<agentId>` (or `?terminal=` / `?file=`), and the prompt you are reading in an agent's chat, as in `&prompt=<seq>`, so you can copy, bookmark, share, or reload a link to a specific agent or prompt. The prompt follows scrolling and chat outline clicks, and drops out when you return to the end of the chat. Opening a link focuses that tab, opens it if needed, and jumps to the prompt. Browser Back and Forward restore the tab and prompt each history entry showed. Native apps are unchanged.
 
+17. **Browser tabs reach hosts behind an authenticating proxy.** Desktop browser tabs routed through a remote host open their own connection to it. For a direct TCP host, that connection now carries the host's saved password on the WebSocket upgrade, as the main connection does, so a reverse proxy that checks it lets the tab through instead of failing with "Tunnel transport failed". Relays never receive the password.
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>

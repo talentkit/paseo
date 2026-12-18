@@ -1,4 +1,7 @@
-import { parseHostPort } from "@getpaseo/protocol/daemon-endpoints";
+import {
+  parseHostPort,
+  serializeConnectionUriForStorage,
+} from "@getpaseo/protocol/daemon-endpoints";
 import type { HostTransportSpec } from "@getpaseo/protocol/host-target";
 import type {
   ActiveConnection,
@@ -55,12 +58,23 @@ export function isLocalHostConnection(connection: HostConnection | ActiveConnect
   return false;
 }
 
-/** The connection Electron main dials to tunnel to this host, or null when it is local. */
+/**
+ * The connection Electron main dials to tunnel to this host, or null when it is local.
+ * A direct TCP target carries the saved password, for a proxy in front of the daemon.
+ */
 export function extractBrowserProxyTarget(
   serverId: string,
   connection: HostConnection,
+  password?: string,
 ): string | null {
   if (isLocalHostConnection(connection)) return null;
+  if (connection.type === "directTcp" && password) {
+    return serializeConnectionUriForStorage({
+      ...parseHostPort(connection.endpoint),
+      useTls: connection.useTls ?? false,
+      password,
+    });
+  }
   return hostConnectionUri(connection, serverId);
 }
 
@@ -235,7 +249,9 @@ export function classifyHostBrowserRouting(
     activeConnectionId,
     activeConnection,
   );
-  const target = matchedConnection ? extractBrowserProxyTarget(serverId, matchedConnection) : null;
+  const target = matchedConnection
+    ? extractBrowserProxyTarget(serverId, matchedConnection, host.password)
+    : null;
   if (!target) {
     return { kind: "remote", support: "host_offline" };
   }
