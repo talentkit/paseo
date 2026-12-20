@@ -27,6 +27,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 16. **Direct service links per host.** Configure [service port routes](public-docs/worktrees.md#dynamic-port-allocation) in the daemon's `~/.paseo/config.json`. Scripts opens and copies the same URL on every device, including over relay. On-demand tunnels remain separate.
 
+17. **Clickable service addresses.** In the Scripts popover, click a service address to open it with the same browser preference as the eye button. The adjacent copy button still copies the URL.
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>

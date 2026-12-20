@@ -151,10 +151,12 @@ function ScriptRowActionButton({
 function ServiceLocalLinkRow({
   target,
   scriptName,
+  onOpen,
   onCopy,
 }: {
   target: WorkspaceScriptLinkTarget;
   scriptName: string;
+  onOpen: () => void;
   onCopy: (target: WorkspaceScriptLinkTarget) => void;
 }): ReactElement {
   const { t } = useTranslation();
@@ -167,12 +169,12 @@ function ServiceLocalLinkRow({
 
   return (
     <View style={styles.hostRow}>
-      <View style={styles.routeDisplay}>
+      <Pressable accessibilityRole="link" onPress={onOpen} style={styles.routeDisplay}>
         <View style={styles.leadingSlot} />
         <Text style={styles.hostLabel} numberOfLines={1}>
           {target.label}
         </Text>
-      </View>
+      </Pressable>
       <ScriptRowActionButton
         accessibilityLabel={t("workspace.scripts.accessibility.copyUrl", { scriptName })}
         testID={`workspace-scripts-copy-${scriptName}`}
@@ -594,6 +596,7 @@ function ScriptRow({
             <ServiceLocalLinkRow
               target={localLink}
               scriptName={script.scriptName}
+              onOpen={handleOpenService}
               onCopy={actions.copyUrl}
             />
           ) : null}

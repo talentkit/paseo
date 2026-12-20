@@ -3,7 +3,7 @@
  */
 import { i18n as testI18n } from "@/i18n/i18next";
 import React, { type ReactElement } from "react";
-import { act, fireEvent, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
 import type { TunnelProviderInfo } from "@getpaseo/protocol/tunnels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -445,6 +445,33 @@ describe("WorkspaceScriptsButton", () => {
 
     const trigger = document.querySelector('[data-testid="workspace-scripts-button"]');
     expect(trigger?.querySelector('[data-icon="ChevronDown"]')).not.toBeNull();
+  });
+
+  it("opens the service when clicking its displayed address without copying it", () => {
+    current = renderScripts([
+      script({ scriptName: "dev", type: "service", lifecycle: "running", port: 57483 }),
+    ]);
+
+    fireEvent.click(within(requireRow("dev")).getByText("localhost:57483"));
+    expect(openExternalUrlMock).toHaveBeenCalledWith("http://localhost:57483");
+    expect(current.spies.copyUrl).not.toHaveBeenCalled();
+  });
+
+  it("uses the host's routed URL for the service address, eye and copy buttons", () => {
+    const serviceUrl = "https://p13765.example.com";
+    current = renderScripts([
+      script({ scriptName: "dev", type: "service", lifecycle: "running", port: 13765, serviceUrl }),
+    ]);
+
+    const row = within(requireRow("dev"));
+    fireEvent.click(row.getByText("p13765.example.com"));
+    expect(openExternalUrlMock).toHaveBeenNthCalledWith(1, serviceUrl);
+    fireEvent.click(row.getByTestId("workspace-scripts-open-dev"));
+    expect(openExternalUrlMock).toHaveBeenNthCalledWith(2, serviceUrl);
+    fireEvent.click(row.getByTestId("workspace-scripts-copy-dev"));
+    expect(current.spies.copyUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ url: serviceUrl }),
+    );
   });
 
   it("shows localhost:<port> directly and copies it without a route selector", () => {
