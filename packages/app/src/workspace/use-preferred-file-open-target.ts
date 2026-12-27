@@ -16,11 +16,11 @@ import {
 
 export function resolvePreferredWorkspaceOpenTarget(
   targets: readonly PlannedWorkspaceOpenTarget[],
-  preferredTargetId: string | null | undefined,
+  preferredTargetIds: string | readonly string[] | null | undefined,
 ): PlannedWorkspaceOpenTarget | null {
   const targetId = resolvePreferredEditorId(
     targets.map((target) => target.id),
-    preferredTargetId,
+    preferredTargetIds,
   );
   return targets.find((target) => target.id === targetId) ?? null;
 }
@@ -36,9 +36,10 @@ export function usePreferredFileOpenTarget(input: {
     input.workspaceDirectory.trim().length > 0 &&
     isAbsolutePath(input.workspaceDirectory);
   const isLocalDaemon = useIsLocalDaemon(input.serverId);
-  const { preferredEditorId } = usePreferredEditor({
+  const { preferredEditorIds } = usePreferredEditor({
     serverId: input.serverId,
     projectId: input.projectId,
+    workspacePath: input.workspaceDirectory,
   });
   const { targets: desktopOpenTargets, isAvailable: isDesktopOpenAvailable } =
     useDesktopOpenTargets({
@@ -82,7 +83,7 @@ export function usePreferredFileOpenTarget(input: {
         ...planningContext,
         activeFile: file,
       }),
-      preferredEditorId,
+      preferredEditorIds,
     );
     if (!target) {
       return false;

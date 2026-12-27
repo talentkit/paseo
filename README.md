@@ -29,6 +29,8 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 17. **Clickable service addresses.** In the Scripts popover, click a service address to open it with the same browser preference as the eye button. The adjacent copy button still copies the URL.
 
+18. **Multi-select Open buttons.** The workspace header Open dropdown lets you toggle multiple editors, workspace links, Files, or forge targets at once. Each checked target appears as its own button in the header bar with a hover tooltip, saved per project in client-local storage so daemon protocols and mobile apps stay unchanged. Compact viewports cap visible buttons to one.
+
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
 </p>
