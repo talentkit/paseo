@@ -686,6 +686,21 @@ describe("ReplicaCache", () => {
     });
     const workspace = normalizeWorkspaceDescriptor({
       ...workspacePayload(),
+      scripts: [
+        {
+          type: "service",
+          scriptName: "web",
+          hostname: "web",
+          port: 13765,
+          serviceUrl: "https://p13765.example.com",
+          proxyUrl: null,
+          tunnel: null,
+          lifecycle: "running",
+          health: "healthy",
+          exitCode: null,
+          terminalId: "term-web",
+        },
+      ],
       links: [
         { name: "Open in Code", url: "https://code.example.com/?folder=%2Frepo%2Fpaseo" },
         { name: "Documentation", url: "https://docs.example.com/" },
@@ -701,6 +716,7 @@ describe("ReplicaCache", () => {
     );
     const restored = await reader.readDirectory(SERVER_ID);
     expect(restored.workspaces.get(workspace.id)?.links).toEqual(workspace.links);
+    expect(restored.workspaces.get(workspace.id)?.scripts).toEqual(workspace.scripts);
     expect(restored.checkpoint).toEqual(baseline.checkpoint);
   });
 

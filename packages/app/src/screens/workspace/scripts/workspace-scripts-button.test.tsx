@@ -169,6 +169,7 @@ function script(
     type: input.type ?? "script",
     hostname: input.hostname ?? input.scriptName,
     port: input.port ?? null,
+    serviceUrl: input.serviceUrl,
     localProxyUrl: input.localProxyUrl ?? null,
     publicProxyUrl: input.publicProxyUrl ?? null,
     proxyUrl: input.proxyUrl ?? null,

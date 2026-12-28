@@ -1,6 +1,7 @@
 import { parseHostPort } from "@getpaseo/protocol/daemon-endpoints";
 import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
 import type { ActiveConnection } from "@/runtime/host-runtime";
+import { isHttpUrl } from "@/utils/http-url";
 
 export interface WorkspaceScriptLinkTarget {
   label: string;
@@ -18,11 +19,7 @@ export function stripUrlProtocol(url: string): string {
   return url.replace(/^https?:\/\//, "");
 }
 
-function buildLocalServiceUrl(
-  activeConnection: ActiveConnection | null,
-  port: number | null,
-): string | null {
-  if (port === null) return null;
+function buildLocalServiceUrl(activeConnection: ActiveConnection | null, port: number): string {
   if (activeConnection?.type !== "directTcp") {
     return `http://localhost:${port}`;
   }
@@ -45,11 +42,13 @@ export function resolveWorkspaceScriptLink(input: {
   activeConnection: ActiveConnection | null;
 }): WorkspaceScriptLinkTarget | null {
   const { script, activeConnection } = input;
-  if (script.type !== "service" || script.lifecycle !== "running") {
+  if (script.type !== "service" || script.lifecycle !== "running" || script.port === null) {
     return null;
   }
 
-  const url = buildLocalServiceUrl(activeConnection, script.port);
-  if (!url) return null;
+  const url =
+    script.serviceUrl && isHttpUrl(script.serviceUrl)
+      ? script.serviceUrl
+      : buildLocalServiceUrl(activeConnection, script.port);
   return { label: stripUrlProtocol(url), url };
 }

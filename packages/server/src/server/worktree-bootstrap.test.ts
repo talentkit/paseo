@@ -10,6 +10,8 @@ import {
   runWorktreeAutoTerminals,
   spawnWorkspaceScript,
 } from "./worktree-bootstrap.js";
+import { buildWorkspaceScriptPayloads } from "./script-status-projection.js";
+import { WorkspaceScriptPayloadSchema } from "@getpaseo/protocol/messages";
 import { ensureWorkspaceServicePortPlan } from "./workspace-service-port-registry.js";
 import { buildServiceTunnelExposureId } from "./tunnels/index.js";
 import { TunnelManager } from "./tunnels/index.js";
@@ -728,6 +730,69 @@ describe("runWorktreeAutoTerminals", () => {
       exitCode: null,
       port: result.port,
     });
+  });
+
+  it("advertises host routes for actual ports independently of project allocation", async () => {
+    const scripts = {
+      web: { type: "service", command: "npm run web" },
+      fixed: { type: "service", port: 13765, command: "npm run fixed" },
+      local: { type: "service", port: 14000, command: "npm run local" },
+    };
+    const runtimeStore = new WorkspaceScriptRuntimeStore();
+    const projectConfigStore = createTestProjectConfigStore();
+    const createTerminalCalls: CreateTerminalCall[] = [];
+    const options = {
+      repoRoot: repoDir,
+      workspaceId: repoDir,
+      branchName: "feature",
+      runtimeStore,
+      projectConfigStore,
+      terminalManager: createStubTerminalManager(createTerminalCalls, []),
+      globalServicePorts: {
+        range: "13500-13599",
+        routes: [{ range: "13000-13999", url: "https://p{port}.example.com" }],
+      },
+    };
+    commitPaseoScripts(scripts);
+    const web = await spawnWorkspaceScript({ ...options, scriptName: "web" });
+    expect(web.port).toBeGreaterThanOrEqual(13500);
+    expect(web.port).toBeLessThanOrEqual(13599);
+    await spawnWorkspaceScript({ ...options, scriptName: "fixed" });
+    await spawnWorkspaceScript({ ...options, scriptName: "local" });
+    writeFileSync(
+      join(repoDir, "paseo.json"),
+      JSON.stringify({
+        worktree: { servicePorts: { range: "13600-13699" } },
+        scripts: { ...scripts, other: { type: "service", command: "npm run other" } },
+      }),
+    );
+    const other = await spawnWorkspaceScript({ ...options, scriptName: "other" });
+    expect(other.port).toBeGreaterThanOrEqual(13600);
+    expect(other.port).toBeLessThanOrEqual(13699);
+
+    expect(createTerminalCalls[0]?.env).toMatchObject({
+      PASEO_URL: `https://p${web.port}.example.com`,
+      PASEO_SERVICE_FIXED_URL: "https://p13765.example.com",
+      PASEO_SERVICE_LOCAL_URL: "http://localhost:14000",
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: `p${web.port}.example.com`,
+    });
+    expect(createTerminalCalls[2]?.env?.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(
+      ".trycloudflare.com",
+    );
+
+    const config = await projectConfigStore.read(repoDir);
+    if (!config.ok) throw config.error;
+    const payloads = buildWorkspaceScriptPayloads({
+      workspaceId: repoDir,
+      runtimeStore,
+      paseoConfig: config.config,
+    }).map((payload) => WorkspaceScriptPayloadSchema.parse(payload));
+    expect(payloads.map(({ scriptName, serviceUrl }) => [scriptName, serviceUrl])).toEqual([
+      ["fixed", "https://p13765.example.com"],
+      ["local", undefined],
+      ["other", `https://p${other.port}.example.com`],
+      ["web", `https://p${web.port}.example.com`],
+    ]);
   });
 
   it("starts a service added to paseo.json without restarting the daemon", async () => {

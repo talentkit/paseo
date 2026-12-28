@@ -26,7 +26,7 @@ import {
 import type { ProjectConfigStore } from "../../../utils/paseo-config-file.js";
 import { closeServiceTunnel, openServiceTunnel, type TunnelManager } from "../../tunnels/index.js";
 import { deriveProjectSlug } from "../../workspace-git-metadata.js";
-import type { PaseoServicePortAllocation } from "@getpaseo/protocol/paseo-config-schema";
+import type { GlobalServicePorts } from "../../persisted-config.js";
 import { commandRunHook } from "../../command-run-hook.js";
 import type { PluginLifecycle } from "../../plugins/lifecycle/index.js";
 import type { DaemonCaller } from "../../authorization/index.js";
@@ -83,7 +83,7 @@ export function createWorkspaceScriptsService(deps: {
   resolveScriptHealth:
     | ((workspaceId: string, scriptName: string) => ScriptHealthState | null)
     | null;
-  getGlobalServicePorts: () => Promise<PaseoServicePortAllocation | undefined>;
+  getGlobalServicePorts: () => Promise<GlobalServicePorts | undefined>;
   /** Plugins' lifecycle, for `command.run.before` on service port scripts. */
   lifecycle: Pick<PluginLifecycle, "before"> | null;
   logger: pino.Logger;

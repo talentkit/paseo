@@ -23,7 +23,9 @@ This branch tracks [getpaseo/paseo](https://github.com/getpaseo/paseo) and carri
 
 14. **Browser tabs reach hosts behind an authenticating proxy.** Desktop browser tabs routed through a remote host open their own connection to it. For a direct TCP host, that connection now carries the host's saved password on the WebSocket upgrade, as the main connection does, so a reverse proxy that checks it lets the tab through instead of failing with "Tunnel transport failed". Relays never receive the password.
 
-17. **Vite services work through Cloudflare Quick Tunnels.** Services started from `paseo.json` get `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.trycloudflare.com`, so a Vite dev server accepts its tunnel link instead of answering 403 "Blocked request". Projects need no `server.allowedHosts` change.
+15. **Vite service hostnames.** Paseo sets `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` to the service's configured hostname or, when no route matches, `.trycloudflare.com`. To use both on one service, include `.trycloudflare.com` in Vite's `server.allowedHosts`.
+
+16. **Direct service links per host.** Configure [service port routes](public-docs/worktrees.md#dynamic-port-allocation) in the daemon's `~/.paseo/config.json`. Scripts opens and copies the same URL on every device, including over relay. On-demand tunnels remain separate.
 
 <p align="center">
   <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">

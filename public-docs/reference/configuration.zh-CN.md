@@ -64,11 +64,12 @@ nav: 配置
 
 ### worktrees {#worktrees}
 
-| 键                                  | 类型     | 默认值                  | 说明                                                                                                               |
-| ----------------------------------- | -------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `worktrees.root`                    | `string` | `$PASEO_HOME/worktrees` | 新建 Paseo 管理 worktree 的根目录。支持 `~`，相对路径基于 `PASEO_HOME` 解析。                                      |
-| `worktrees.servicePorts.range`      | `string` | 系统动态端口            | 用于工作区服务端口分配的闭区间 TCP 端口范围 `"<start>-<end>"`（`1-65535`）。                                       |
-| `worktrees.servicePorts.portScript` | `string` | —                       | 在标准输出打印单个可用 TCP 端口的可执行命令。配置 `servicePorts` 时必须提供 `range` 或 `portScript` 中的至少一项。 |
+| 键                                  | 类型       | 默认值                  | 说明                                                                                                                            |
+| ----------------------------------- | ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `worktrees.root`                    | `string`   | `$PASEO_HOME/worktrees` | 新建 Paseo 管理 worktree 的根目录。支持 `~`，相对路径基于 `PASEO_HOME` 解析。                                                   |
+| `worktrees.servicePorts.range`      | `string`   | 系统动态端口            | 用于工作区服务端口分配的闭区间 TCP 端口范围 `"<start>-<end>"`（`1-65535`）。                                                    |
+| `worktrees.servicePorts.portScript` | `string`   | —                       | 在标准输出打印单个可用 TCP 端口的可执行命令。                                                                                   |
+| `worktrees.servicePorts.routes`     | `object[]` | —                       | 按顺序匹配的[服务路由](/docs/worktrees#dynamic-port-allocation)，每项包含闭区间 `range` 和带有 `{port}` 的 HTTP(S) 地址 `url`。 |
 
 ### agents {#agents}
 
@@ -165,7 +166,7 @@ nav: 配置
 | `worktree.teardown`                             | `string \| string[]`                        | `[]`                   | 归档并移除 Paseo 管理的 worktree 之前执行的单条或有序命令列表。                                                                                                                                                                                  |
 | `worktree.teardownTimeoutMs`                    | `number`                                    | `60000`                | worktree 清理命令的超时时间（毫秒，正整数，最大 `2147483647`）。无效值会回退为 `60000`。                                                                                                                                                         |
 | `worktree.terminals`                            | `Array<{ name?: string, command: string }>` | `[]`                   | 新建 worktree 完成 setup 后自动打开的终端列表。                                                                                                                                                                                                  |
-| `worktree.servicePorts.range`                   | `string`                                    | 主机设置或系统动态端口 | 该项目服务脚本使用的闭区间 TCP 端口范围 `"<start>-<end>"`（`1-65535`），覆盖 `config.json` 中的 `worktrees.servicePorts`。                                                                                                                       |
+| `worktree.servicePorts.range`                   | `string`                                    | 主机设置或系统动态端口 | 该项目服务脚本使用的闭区间 TCP 端口范围 `"<start>-<end>"`（`1-65535`），仅覆盖主机的端口分配设置。                                                                                                                                               |
 | `worktree.servicePorts.portScript`              | `string`                                    | —                      | 在标准输出打印单个 TCP 端口的命令（超时 10 秒，最大输出 1 KiB）。不使用 shell 调用，位置参数为 `[scriptName, workspaceId, branchName, cwd]`，环境变量包含 `PASEO_SCRIPTNAME`、`PASEO_WORKSPACE_ID`、`PASEO_BRANCH_NAME`、`PASEO_WORKTREE_PATH`。 |
 | `scripts.<name>.type`                           | `"script" \| "service"`                     | `"script"`             | `"script"` 为运行后退出的命令；`"service"` 为可绑定端口的常驻进程。                                                                                                                                                                              |
 | `scripts.<name>.command`                        | `string`                                    | 必填                   | 该脚本或服务执行的 shell 命令。                                                                                                                                                                                                                  |
@@ -183,9 +184,9 @@ nav: 配置
 | ---------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------- |
 | `HOST`                       | 服务脚本                                      | 当 daemon 监听环回地址时为 `"127.0.0.1"`，否则为 `"0.0.0.0"`。                  |
 | `PASEO_PORT`                 | 服务脚本                                      | 当前服务分配或配置的 TCP 端口。                                                 |
-| `PASEO_URL`                  | 服务脚本                                      | 当前服务的本地 URL（`http://localhost:<port>`）。                               |
+| `PASEO_URL`                  | 服务脚本                                      | 当前服务的主机路由或 `http://localhost:<port>`。                                |
 | `PASEO_SERVICE_<NAME>_PORT`  | 服务脚本                                      | 同一工作区中每个同级服务的端口（`<NAME>` 转为大写，非字母数字字符折叠为 `_`）。 |
-| `PASEO_SERVICE_<NAME>_URL`   | 服务脚本                                      | 同一工作区中每个同级服务的本地 URL（`http://localhost:<port>`）。               |
+| `PASEO_SERVICE_<NAME>_URL`   | 服务脚本                                      | 同一工作区中每个同级服务的主机路由或 `http://localhost:<port>`。                |
 | `PASEO_SOURCE_CHECKOUT_PATH` | worktree setup、teardown 与终端               | 仓库主检出目录的绝对路径。                                                      |
 | `PASEO_WORKTREE_PATH`        | worktree setup、teardown、终端与 `portScript` | worktree 目录的绝对路径。                                                       |
 | `PASEO_BRANCH_NAME`          | worktree setup、teardown、终端与 `portScript` | worktree 的分支名（游离 HEAD 时为空字符串）。                                   |

@@ -191,7 +191,7 @@ config/*.local.json
 
 ## 脚本与服务 {#scripts-and-services}
 
-`scripts` 定义可以在 worktree 中按需运行的具名命令。为脚本设置 `"type": "service"` 后，Paseo 会将其作为长时间运行的进程进行监管、分配本地端口（`http://localhost:<port>`）并监测健康状态。由于 daemon 不再反向代理工作区服务，如需从其他设备访问服务，请开启[公共隧道](#public-tunnels)。
+`scripts` 定义可以在 worktree 中按需运行的具名命令。为脚本设置 `"type": "service"` 后，Paseo 会将其作为长时间运行的进程进行监管、分配本地端口（`http://localhost:<port>`）并监测健康状态。如需从其他设备访问服务，请为现有代理配置[主机路由](#dynamic-port-allocation)，或开启[公共隧道](#public-tunnels)。
 
 你可以在应用的 **Scripts** 菜单中运行它们，也可以在自动化流程中使用 [`paseo script`](/docs/reference/cli#paseo-script) 和 [MCP 工作区脚本工具](/docs/reference/mcp)进行管理。
 
@@ -237,7 +237,10 @@ config/*.local.json
 // ~/.paseo/config.json
 {
   "worktrees": {
-    "servicePorts": { "range": "3000-4000" }
+    "servicePorts": {
+      "range": "13500-13999",
+      "routes": [{ "range": "13000-13999", "url": "https://p{port}.dev.example.com" }]
+    }
   }
 }
 ```
@@ -251,7 +254,9 @@ config/*.local.json
 }
 ```
 
-项目中的 `servicePorts` 配置块会替换全局配置块。在具体服务上显式指定的 `port` 优先级高于以上两种设置。
+项目可以覆盖主机的端口分配设置。服务中显式指定的 `port` 优先级最高。只有 daemon 可以定义 `routes`。服务启动时，daemon 会将实际端口代入第一条匹配的 HTTP(S) 路由。**Scripts** 和服务 URL 环境变量都会使用这个地址。如果只想配置链接，可以省略主机的端口分配范围 `range`。
+
+上例中，主机分配的端口范围是 13500–13999。固定使用端口 13001 的服务仍可通过 `https://p13001.dev.example.com` 打开。代理必须已将该域名转发到端口 13001。如果代理允许匿名访问，路由范围内的服务即使只监听回环地址也会对外公开。
 
 如需使用外部分配器，请改为配置 `portScript`：
 
@@ -273,7 +278,7 @@ Paseo 在工作区目录中直接执行 `portScript`（不经过 shell），并�
 
 ### 服务之间的访问 {#service-to-service}
 
-同一工作区中启动的服务可以通过环境变量获取彼此的本地端口和 URL。以上述 `web` 和 `api` 服务为例，每个进程会收到：
+同一工作区中启动的服务可以通过环境变量获取彼此的端口和 URL。以上述 `web` 和 `api` 服务为例，每个进程会收到：
 
 ```text
 PASEO_PORT=3000                         # this service's port
@@ -313,7 +318,7 @@ Setup 钩子、teardown 钩子、普通脚本和服务都能读取以下环境�
 服务还会额外收到：
 
 - `$PASEO_PORT`：该服务分配到的端口。
-- `$PASEO_URL`：该服务的本地 URL（`http://localhost:<port>`）。如需从其他设备访问，请开启[公共隧道](#public-tunnels)。
+- `$PASEO_URL`：匹配的主机路由，未匹配时为 `http://localhost:<port>`。
 - `$PASEO_SERVICE_<NAME>_PORT` 和 `$PASEO_SERVICE_<NAME>_URL`：同工作区其他服务的端口和 URL。
 - `$HOST`：仅本地访问的 daemon 为 `127.0.0.1`，绑定所有网络接口时为 `0.0.0.0`。
 

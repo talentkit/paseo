@@ -14,6 +14,7 @@ import {
   WorkspaceGitHubRuntimePayloadSchema,
   WorkspaceLinkPayloadSchema,
 } from "@getpaseo/protocol/messages";
+import { WorkspaceScriptTunnelSchema } from "@getpaseo/protocol/tunnels";
 import { AccessAccountSummarySchema, type AccessAccountSummary } from "@getpaseo/protocol/access";
 import { AgentProviderSchema } from "@getpaseo/protocol/provider-manifest";
 import type { PluginTimelineData } from "@getpaseo/plugin";
@@ -353,6 +354,8 @@ const WorkspaceScriptSchema = z.strictObject({
   type: z.enum(["script", "service"]),
   hostname: z.string(),
   port: z.number().int().positive().nullable(),
+  serviceUrl: z.string().optional(),
+  tunnel: WorkspaceScriptTunnelSchema.nullable().optional(),
   localProxyUrl: z.string().nullable().optional(),
   publicProxyUrl: z.string().nullable().optional(),
   proxyUrl: z.string().nullable(),
@@ -954,6 +957,7 @@ function serializeWorkspace(workspace: WorkspaceDescriptor): StoredWorkspace {
       type: script.type,
       hostname: script.hostname,
       port: script.port,
+      ...(script.serviceUrl !== undefined ? { serviceUrl: script.serviceUrl } : {}),
       ...(script.localProxyUrl !== undefined ? { localProxyUrl: script.localProxyUrl } : {}),
       ...(script.publicProxyUrl !== undefined ? { publicProxyUrl: script.publicProxyUrl } : {}),
       proxyUrl: script.proxyUrl,

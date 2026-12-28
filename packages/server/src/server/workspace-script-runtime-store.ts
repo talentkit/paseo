@@ -6,6 +6,7 @@ export interface ScriptRuntimeEntry {
   terminalId: string;
   exitCode: number | null;
   port?: number | null;
+  serviceUrl?: string;
 }
 
 export interface RunningServiceRuntimeEntry extends ScriptRuntimeEntry {

@@ -162,6 +162,32 @@ describe("PersistedConfigSchema worktrees config", () => {
     expect(parsed.worktrees?.root).toBe("/mnt/fast/paseo-worktrees");
   });
 
+  test("keeps automatic allocation separate from host URL routes", () => {
+    const routes = [
+      { range: "13000-13999", url: "https://p{port}.example.com" },
+      { range: "3000-4000", url: "http://dev.example.com:{port}" },
+    ];
+    for (const servicePorts of [{ range: "13500-13999", routes }, { routes }]) {
+      expect(
+        PersistedConfigSchema.parse({ worktrees: { servicePorts } }).worktrees?.servicePorts,
+      ).toEqual(servicePorts);
+    }
+  });
+
+  test.each([
+    { range: "14000-13000", url: "https://p{port}.example.com" },
+    { range: "0-13999", url: "https://p{port}.example.com" },
+    { range: "13000-65536", url: "https://p{port}.example.com" },
+    { range: "13000-13999", url: "https://missing.example.com" },
+    { range: "13000-13999", url: "https://p{port}.{typo}.example.com" },
+    { range: "13000-13999", url: "file:///tmp/{port}" },
+    { range: "13000-13999", url: "https://user:pass@p{port}.example.com" },
+  ])("rejects invalid service route %o", (route) => {
+    expect(
+      PersistedConfigSchema.safeParse({ worktrees: { servicePorts: { routes: [route] } } }).success,
+    ).toBe(false);
+  });
+
   test("accepts service port allocation", () => {
     const parsed = PersistedConfigSchema.parse({
       worktrees: {

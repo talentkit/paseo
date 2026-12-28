@@ -1,6 +1,7 @@
 export interface WorkspaceServicePeer {
   scriptName: string;
   port: number;
+  serviceUrl?: string;
 }
 
 export interface BuildWorkspaceServiceEnvOptions {
@@ -16,14 +17,14 @@ export function normalizeServiceEnvName(scriptName: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
-function buildLocalServiceUrl(port: number): string {
-  return `http://localhost:${port}`;
+function buildServiceUrl(peer: WorkspaceServicePeer): string {
+  return peer.serviceUrl ?? `http://localhost:${peer.port}`;
 }
 
 /**
- * Vite 6+ answers only localhost and IP Host names unless told otherwise, so a Vite
- * service shared through a Cloudflare Quick Tunnel would reject its own public link.
- * Vite reads this variable on top of the project's `server.allowedHosts`.
+ * Vite 6+ answers only localhost and IP Host names unless told otherwise, so
+ * routed services need their exact host. Older Vite versions accept only one
+ * additional host, so reserve the Quick Tunnel default for unrouted services.
  */
 const CLOUDFLARE_QUICK_TUNNEL_HOSTS = ".trycloudflare.com";
 
@@ -41,14 +42,16 @@ export function buildWorkspaceServiceEnv(
   const env: Record<string, string> = {
     HOST: resolveServiceBindHost(options.daemonListenHost),
     PASEO_PORT: String(selfPeer.port),
-    PASEO_URL: buildLocalServiceUrl(selfPeer.port),
-    __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: CLOUDFLARE_QUICK_TUNNEL_HOSTS,
+    PASEO_URL: buildServiceUrl(selfPeer),
+    __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: selfPeer.serviceUrl
+      ? new URL(selfPeer.serviceUrl).hostname
+      : CLOUDFLARE_QUICK_TUNNEL_HOSTS,
   };
 
   for (const peer of options.peers) {
     const envName = normalizeServiceEnvName(peer.scriptName);
     env[`PASEO_SERVICE_${envName}_PORT`] = String(peer.port);
-    env[`PASEO_SERVICE_${envName}_URL`] = buildLocalServiceUrl(peer.port);
+    env[`PASEO_SERVICE_${envName}_URL`] = buildServiceUrl(peer);
   }
 
   return env;

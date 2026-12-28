@@ -134,6 +134,7 @@ function buildConfiguredScriptPayload(
     type: "service",
     hostname: scriptName,
     port,
+    serviceUrl: isRunning ? runtimeEntry?.serviceUrl : undefined,
     // COMPAT(serviceProxyRemoved): added in v0.19.0, remove after 2027-06-01.
     // Keep legacy proxy URL fields populated from active ready tunnels for older clients.
     localProxyUrl: null,
@@ -162,6 +163,7 @@ function buildOrphanRuntimePayload(
     type: runtimeEntry.type,
     hostname: runtimeEntry.scriptName,
     port,
+    serviceUrl: runtimeEntry.serviceUrl,
     // COMPAT(serviceProxyRemoved): added in v0.19.0, remove after 2027-06-01.
     localProxyUrl: null,
     publicProxyUrl: isService ? activeReadyTunnelUrl : null,

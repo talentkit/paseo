@@ -26,7 +26,10 @@ import { DirectoryPluginSourceSchema, PluginIdSchema } from "@getpaseo/protocol/
 import { TerminalProfileSchema } from "@getpaseo/protocol/terminal-profile";
 import { parseRelayEndpointInput } from "@getpaseo/protocol/relay-endpoints";
 import { DaemonPermissionSchema } from "@getpaseo/protocol/daemon-permissions";
-import { PaseoServicePortAllocationSchema } from "@getpaseo/protocol/paseo-config-schema";
+import {
+  PaseoServicePortAllocationSchema,
+  PaseoServicePortRangeSchema,
+} from "@getpaseo/protocol/paseo-config-schema";
 
 const RelayEndpointSchema = z.string().superRefine((value, context) => {
   const parsed = parseRelayEndpointInput(value);
@@ -35,7 +38,34 @@ const RelayEndpointSchema = z.string().superRefine((value, context) => {
 
 // config.json rejects unknown keys so a typo fails at load. The shapes it shares with the
 // protocol are wire schemas there, which ignore unknown keys, so tighten them here.
-const ConfigServicePortAllocationSchema = PaseoServicePortAllocationSchema.strict();
+const ServiceRouteSchema = z.strictObject({
+  range: PaseoServicePortRangeSchema,
+  url: z
+    .string()
+    .trim()
+    .refine((template) => {
+      if (!template.includes("{port}")) return false;
+      const sample = template.replaceAll("{port}", "65535");
+      if (!/^https?:\/\//i.test(sample) || /[{}\s]/.test(sample) || !URL.canParse(sample))
+        return false;
+      const url = new URL(sample);
+      return !url.username && !url.password;
+    }, "Expected an HTTP(S) URL containing {port} without credentials"),
+});
+
+// Only the daemon can advertise routes. A project's servicePorts overrides allocation alone.
+const ConfigServicePortAllocationSchema = z
+  .strictObject({
+    ...PaseoServicePortAllocationSchema.shape,
+    routes: z.array(ServiceRouteSchema).min(1).optional(),
+  })
+  .refine(
+    (value) =>
+      value.range !== undefined || value.portScript !== undefined || value.routes !== undefined,
+    "Expected range, portScript or routes",
+  );
+export type GlobalServicePorts = z.infer<typeof ConfigServicePortAllocationSchema>;
+
 const ConfigPluginSourceSchema = z.discriminatedUnion("source", [
   DirectoryPluginSourceSchema.strict(),
 ]);

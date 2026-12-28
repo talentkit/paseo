@@ -5342,6 +5342,8 @@ export const WorkspaceScriptPayloadSchema = z.object({
   type: z.enum(["script", "service"]).optional().default("service"),
   hostname: z.string(),
   port: z.number().int().positive().nullable(),
+  // Direct HTTP(S) address advertised by the host, independent of any on-demand tunnel.
+  serviceUrl: z.string().optional(),
   // COMPAT(serviceProxyRemoved): added in v0.19.0, remove after 2027-06-01.
   // Retained on the wire so older clients parse new daemon script payloads cleanly.
   localProxyUrl: z.string().nullable().optional(),

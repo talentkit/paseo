@@ -73,6 +73,44 @@ describe("resolveWorkspaceScriptLink", () => {
     });
   });
 
+  it("uses the host's direct service URL across connections, independently of a tunnel", () => {
+    const script = {
+      ...runningService,
+      port: 13765,
+      serviceUrl: "https://p13765.dev.example.com",
+      publicProxyUrl: "https://demo.trycloudflare.com",
+    };
+    for (const connection of [
+      { type: "directTcp", endpoint: "laptop.example.net:443", display: "rog" },
+      { type: "directTcp", endpoint: "paseo.example.com:443", display: "tk-work" },
+      { type: "relay", endpoint: "relay.paseo.sh:443", display: "relay" },
+      { type: "directSocket", endpoint: "/tmp/paseo.sock", display: "socket" },
+      null,
+    ] as const) {
+      expect(resolveLink(connection, script)).toEqual({
+        label: "p13765.dev.example.com",
+        url: script.serviceUrl,
+      });
+    }
+    expect(resolveLink(null, { ...script, lifecycle: "stopped" })).toBeNull();
+    expect(resolveLink(null, { ...script, port: null })).toBeNull();
+  });
+
+  it("ignores an unsafe service URL from a remote host", () => {
+    expect(resolveLink(null, { ...runningService, serviceUrl: "file:///etc/passwd" })?.url).toBe(
+      "http://localhost:3000",
+    );
+  });
+
+  it("does not infer a proxy from the daemon hostname", () => {
+    expect(
+      resolveLink(
+        { type: "directTcp", endpoint: "paseo.example.com:443", display: "tk-work" },
+        { ...runningService, port: 13500 },
+      )?.url,
+    ).toBe("http://paseo.example.com:13500");
+  });
+
   it("ignores legacy *.localhost proxy URLs and returns localhost:<port>", () => {
     expect(
       resolveLink(null, {

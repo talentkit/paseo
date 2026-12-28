@@ -1,4 +1,5 @@
 import net from "node:net";
+import type { GlobalServicePorts } from "./persisted-config.js";
 import { execCommand } from "../utils/spawn.js";
 import { applyLaunchWrap } from "../utils/launch-wrap.js";
 import {
@@ -122,6 +123,17 @@ async function allocatePortFromRange(
     if (await isPortAvailable(port)) return port;
   }
   throw new Error(`No available service port in configured range ${range.start}-${range.end}`);
+}
+
+export function resolveWorkspaceServiceUrl(
+  port: number,
+  routes: GlobalServicePorts["routes"],
+): string | undefined {
+  for (const route of routes ?? []) {
+    const { start, end } = parsePortRange(route.range);
+    if (port >= start && port <= end) return route.url.replaceAll("{port}", String(port));
+  }
+  return undefined;
 }
 
 function parsePortRange(value: string): PortRange {

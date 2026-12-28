@@ -193,7 +193,7 @@ When the timeout expires, Paseo stops the command and its child processes and st
 
 ## Scripts and services
 
-`scripts` defines named commands that you can run inside a worktree on demand. Mark a script with `"type": "service"` and Paseo supervises it as a long-running process, assigns it a local port (`http://localhost:<port>`), and monitors its health. Because the daemon does not proxy workspace services, open a [public tunnel](#public-tunnels) when you need to reach a service from another device.
+`scripts` defines named commands that you can run inside a worktree on demand. Mark a script with `"type": "service"` and Paseo supervises it as a long-running process, assigns it a local port (`http://localhost:<port>`), and monitors its health. To reach it from another device, configure a [host route](#dynamic-port-allocation) for an existing proxy or open a [public tunnel](#public-tunnels).
 
 Run scripts from the **Scripts** menu in the app, or manage them from automation with [`paseo script`](/docs/reference/cli#paseo-script) and the [MCP workspace-script tools](/docs/reference/mcp).
 
@@ -239,7 +239,10 @@ By default, Paseo requests an available ephemeral port from the operating system
 // ~/.paseo/config.json
 {
   "worktrees": {
-    "servicePorts": { "range": "3000-4000" }
+    "servicePorts": {
+      "range": "13500-13999",
+      "routes": [{ "range": "13000-13999", "url": "https://p{port}.dev.example.com" }]
+    }
   }
 }
 ```
@@ -253,7 +256,9 @@ By default, Paseo requests an available ephemeral port from the operating system
 }
 ```
 
-A project `servicePorts` block replaces the global block. An explicit `port` on a service overrides either setting.
+A project overrides the host's allocation settings. An explicit service `port` wins over both. Only the daemon defines `routes`. It reads them at service launch and substitutes the actual port into the first matching HTTP(S) URL. Scripts and the service URL environment variables use that address. Omit the host's allocation `range` to configure links alone.
+
+In this example, the host allocates ports 13500–13999. A service fixed at 13001 still opens at `https://p13001.dev.example.com`. The proxy must already forward that hostname to port 13001. If the proxy allows anonymous access, every service started in that range is public, even on loopback.
 
 To use an external allocator, configure `portScript` instead:
 
@@ -275,7 +280,7 @@ Every running service listens on its assigned `http://localhost:<port>`. To expo
 
 ### Service-to-service
 
-Services started in the same workspace receive each other's local ports and URLs in environment variables. With the `web` and `api` services above, each process receives:
+Services started in the same workspace receive each other's ports and URLs in environment variables. With the `web` and `api` services above, each process receives:
 
 ```text
 PASEO_PORT=3000                         # this service's port
@@ -315,7 +320,7 @@ Setup hooks, teardown hooks, plain scripts, and services all receive:
 Services additionally receive:
 
 - `$PASEO_PORT`: this service's assigned port.
-- `$PASEO_URL`: this service's local URL (`http://localhost:<port>`). Use a [public tunnel](#public-tunnels) to reach the service from another machine.
+- `$PASEO_URL`: the matching host route or `http://localhost:<port>`.
 - `$PASEO_SERVICE_<NAME>_PORT` and `$PASEO_SERVICE_<NAME>_URL`: peer service ports and URLs.
 - `$HOST`: `127.0.0.1` for local-only daemons, or `0.0.0.0` when the daemon binds all interfaces.
 

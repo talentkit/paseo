@@ -12,7 +12,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLaunchRecorder } from "./test-utils/launch-recorder.js";
-import { allocateWorkspaceServicePort } from "./workspace-service-port-allocator.js";
+import {
+  allocateWorkspaceServicePort,
+  resolveWorkspaceServiceUrl,
+} from "./workspace-service-port-allocator.js";
+
+describe("resolveWorkspaceServiceUrl", () => {
+  const routes = [
+    { range: "13765-13765", url: "https://example.com:{port}" },
+    { range: "13000-13999", url: "https://p{port}.example.com" },
+  ];
+
+  it.each([
+    [12999, undefined],
+    [13000, "https://p13000.example.com"],
+    [13765, "https://example.com:13765"],
+    [13999, "https://p13999.example.com"],
+    [14000, undefined],
+  ] as const)("uses the first matching inclusive range for port %i", (port, url) => {
+    expect(resolveWorkspaceServiceUrl(port, routes)).toBe(url);
+  });
+});
 
 describe("allocateWorkspaceServicePort", () => {
   const tempDirs: string[] = [];

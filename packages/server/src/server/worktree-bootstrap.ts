@@ -14,7 +14,11 @@ import {
   type PrepareWorktreeLifecycleCommand,
 } from "../utils/worktree.js";
 import type { ProjectConfigStore } from "../utils/paseo-config-file.js";
-import { allocateWorkspaceServicePort } from "./workspace-service-port-allocator.js";
+import type { GlobalServicePorts } from "./persisted-config.js";
+import {
+  allocateWorkspaceServicePort,
+  resolveWorkspaceServiceUrl,
+} from "./workspace-service-port-allocator.js";
 import type { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js";
 import { closeServiceTunnel, type TunnelManager } from "./tunnels/index.js";
 import type { ToolCallDetail } from "./agent/agent-sdk-types.js";
@@ -373,7 +377,7 @@ export interface SpawnWorkspaceScriptOptions {
   terminalManager: TerminalManager;
   tunnelManager?: Pick<TunnelManager, "close"> | null;
   projectConfigStore: Pick<ProjectConfigStore, "read">;
-  globalServicePorts?: PaseoServicePortAllocation;
+  globalServicePorts?: GlobalServicePorts;
   /** Lets plugins wrap or refuse a service's port script; see `command.run.before`. */
   prepareCommand?: PrepareWorktreeLifecycleCommand;
   logger?: Logger;
@@ -382,6 +386,7 @@ export interface SpawnWorkspaceScriptOptions {
 
 interface ServiceScriptSetupResult {
   port: number;
+  serviceUrl?: string;
   env: Record<string, string>;
 }
 
@@ -396,6 +401,7 @@ async function setupServiceScript(params: {
   existingRuntimeEntry: ReturnType<WorkspaceScriptRuntimeStore["get"]>;
   servicePortAllocation: PaseoServicePortAllocation | undefined;
   prepareCommand: PrepareWorktreeLifecycleCommand | undefined;
+  routes: GlobalServicePorts["routes"];
 }): Promise<ServiceScriptSetupResult> {
   const {
     scriptConfigs,
@@ -448,11 +454,12 @@ async function setupServiceScript(params: {
       : requirePlannedWorkspaceServicePort(plannedPorts, scriptName);
 
   const peers: WorkspaceServicePeer[] = [];
+  let serviceUrl: string | undefined;
   for (const [peerScriptName, peerPort] of plannedPorts) {
-    peers.push({
-      scriptName: peerScriptName,
-      port: peerScriptName === scriptName ? port : peerPort,
-    });
+    const actualPort = peerScriptName === scriptName ? port : peerPort;
+    const url = resolveWorkspaceServiceUrl(actualPort, params.routes);
+    if (peerScriptName === scriptName) serviceUrl = url;
+    peers.push({ scriptName: peerScriptName, port: actualPort, serviceUrl: url });
   }
 
   const env = buildWorkspaceServiceEnv({
@@ -461,7 +468,7 @@ async function setupServiceScript(params: {
     peers,
   });
 
-  return { port, env };
+  return { port, env, serviceUrl };
 }
 
 async function acquireWorkspaceScriptTerminal(params: {
@@ -532,6 +539,7 @@ export async function spawnWorkspaceScript(
   const serviceScript = isServiceScript(config);
   const scriptType = serviceScript ? "service" : "script";
   let port: number | null = null;
+  let serviceUrl: string | undefined;
   let runtimeRegistered = false;
   let disposeLifecycleListeners: (() => void) | null = null;
 
@@ -555,8 +563,10 @@ export async function spawnWorkspaceScript(
         existingRuntimeEntry,
         servicePortAllocation: configResult.config?.worktree?.servicePorts ?? globalServicePorts,
         prepareCommand,
+        routes: globalServicePorts?.routes,
       });
       port = serviceSetup.port;
+      serviceUrl = serviceSetup.serviceUrl;
       env = serviceSetup.env;
     }
 
@@ -579,6 +589,7 @@ export async function spawnWorkspaceScript(
       terminalId: terminal.id,
       exitCode: null,
       port,
+      serviceUrl,
     });
     runtimeRegistered = true;
 
