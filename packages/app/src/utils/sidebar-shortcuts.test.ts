@@ -41,6 +41,7 @@ function workspace(input: {
     heartbeatCount: 0,
     createdAt: null,
     lastUserMessageAt: null,
+    participants: [],
     diffStat: null,
     prHint: null,
     archiveHasUncommittedChanges: null,

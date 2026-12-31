@@ -17203,8 +17203,18 @@ test.each([false, true])(
   },
 );
 
-const OWNER_AUTHOR = { accountId: "owner", label: "Owner", avatarRevision: null };
-const ALEX_AUTHOR = { accountId: "acct_alex", label: "Alex", avatarRevision: "custom:abc" };
+const OWNER_AUTHOR = {
+  accountId: "owner",
+  label: "Owner",
+  avatarRevision: null,
+  username: "Owner",
+};
+const ALEX_AUTHOR = {
+  accountId: "acct_alex",
+  label: "Alex",
+  avatarRevision: "custom:abc",
+  username: "Alex",
+};
 
 test.each([false, true])(
   "a person's prompt keeps the author the daemon stamped, live and after a restart, with provider echo=%s",

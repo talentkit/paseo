@@ -29,6 +29,7 @@ import type {
   AgentPermissionRequest,
   AgentOptionControl,
   JsonValue,
+  UserMessageAuthor,
   ProviderOptions,
   AgentProvider,
   AgentMode,
@@ -150,6 +151,8 @@ export interface WorkspaceDescriptor {
   pinnedAt?: string | null;
   labels?: string[];
   metadata?: Record<string, JsonValue>;
+  /** People who prompted this workspace, latest first. */
+  participants?: UserMessageAuthor[];
   status: WorkspaceDescriptorPayload["status"];
   statusEnteredAt: Date | null;
   /** What the workspace's agents wait on in total. Absent from older daemons. */
@@ -191,6 +194,19 @@ function parseOptionalIsoDate(raw: string | null | undefined): Date | null {
   return typeof raw === "string" && raw.length > 0 ? new Date(raw) : null;
 }
 
+const NO_PARTICIPANTS: UserMessageAuthor[] = [];
+
+// COMPAT(proxyPromptAuthors): added in v0.23.2, remove after 2027-06-30.
+// Older daemons of this fork send participants without an account, which cannot be drawn.
+function normalizeParticipants(
+  participants: WorkspaceDescriptorPayload["participants"],
+): UserMessageAuthor[] {
+  if (!participants?.length) return NO_PARTICIPANTS;
+  return participants.flatMap(({ accountId, label, avatarRevision }) =>
+    accountId && label ? [{ accountId, label, avatarRevision: avatarRevision ?? null }] : [],
+  );
+}
+
 export function normalizeWorkspaceDescriptor(
   payload: WorkspaceDescriptorPayload,
 ): WorkspaceDescriptor {
@@ -222,6 +238,7 @@ export function normalizeWorkspaceDescriptor(
     // COMPAT(workspaceLabels): old daemons omit assignments.
     labels: payload.labels ?? [],
     metadata: payload.metadata ?? {},
+    participants: normalizeParticipants(payload.participants),
     status: payload.status,
     statusEnteredAt: parseOptionalIsoDate(payload.statusEnteredAt),
     waitingOn: payload.waitingOn,

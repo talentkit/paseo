@@ -37,6 +37,7 @@ import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import { AccessError, type AccessDenialRequirement } from "./internal/errors.js";
 import { accessSchema } from "./internal/schema.js";
 import { loginStandingOf } from "./login-standing.js";
+import { PromptParticipants } from "./prompt-participants.js";
 import {
   AccessStore,
   resolveNextAccessPolicy,
@@ -51,6 +52,7 @@ import {
 export { AccessError, accessSchema, buildDeviceAuthTranscript, isValidEd25519PublicKeyB64 };
 export type { AccessDenialRequirement, ResolvedAccountRecord };
 export { loginStandingOf, loginSurvivesPasswordChange } from "./login-standing.js";
+export { createPromptParticipantsSchema, withLegacyUsername } from "./prompt-participants.js";
 
 export const DEFAULT_INVITATION_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_INVITATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -305,6 +307,7 @@ export class AccessService {
   private readonly daemonPublicKeyB64: string;
   /** The daemon's single password store, shared with WebSocket and HTTP callers. */
   readonly passwordStore: DaemonPasswordStore;
+  readonly promptParticipants: PromptParticipants;
   private readonly randomBytes: (size: number) => Buffer;
   private readonly logger: Logger | undefined;
   private readonly listeners = new Set<(event: AccessChangeEvent) => void>();
@@ -316,6 +319,7 @@ export class AccessService {
     const now = options.now ?? (() => new Date());
     this.randomBytes = options.randomBytes ?? ((size) => nodeCryptoRandomBytes(size));
     this.store = new AccessStore(options.database, now, this.randomBytes);
+    this.promptParticipants = new PromptParticipants(options.database);
     this.avatars = new AccountAvatarStore(options.paseoHome);
     this.serverId = options.serverId;
     this.daemonPublicKeyB64 = options.daemonPublicKeyB64;

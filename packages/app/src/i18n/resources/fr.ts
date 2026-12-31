@@ -1530,6 +1530,7 @@ export const fr: TranslationResources = {
         labels: "Libellés",
         waitingCount: "Nombre en attente",
         heartbeats: "Battements périodiques",
+        participants: "Participants",
         diff: "Statistiques du diff",
         timestamp: "Dernière activité",
       },

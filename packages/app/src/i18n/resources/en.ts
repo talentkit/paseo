@@ -1514,6 +1514,7 @@ export const en = {
         labels: "Labels",
         waitingCount: "Waiting count",
         heartbeats: "Heartbeats",
+        participants: "Participants",
         diff: "Diff stats",
         timestamp: "Last activity",
       },

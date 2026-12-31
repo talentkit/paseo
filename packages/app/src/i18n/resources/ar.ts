@@ -1552,6 +1552,7 @@ export const ar: TranslationResources = {
         labels: "التسميات",
         waitingCount: "عدد الانتظار",
         heartbeats: "النبضات الدورية",
+        participants: "المشاركون",
         diff: "إحصائيات الفروق",
         timestamp: "آخر نشاط",
       },

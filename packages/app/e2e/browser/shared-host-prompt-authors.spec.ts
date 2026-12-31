@@ -1,4 +1,4 @@
-import { test } from "../support/fixtures";
+import { expect, test } from "../support/fixtures";
 import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
 import {
   expectPromptAuthors,
@@ -50,6 +50,26 @@ test.describe("Prompt authors on a shared host", () => {
           { text: "First from Ana", author: "Ana Reed" },
           { text: "Second from Ana", author: "Ana Reed" },
         ]);
+      });
+    } finally {
+      await host.close();
+    }
+  });
+
+  test("show as faces on the workspace's sidebar row", async ({ page }, testInfo) => {
+    const host = await startSharedHost("authors-sidebar", "Ana");
+    try {
+      await host.owner.prompt(host.agent.agentId, "First from Ana");
+      await joinSharedChat(page, host, "Ben");
+      const face = page.getByTestId("sidebar-participant-head-Ana");
+      await expect(face).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("sidebar-faces.png") });
+
+      await test.step("a new name reaches the row with the next prompt", async () => {
+        await host.owner.setOwnName("Ana Reed");
+        await host.owner.prompt(host.agent.agentId, "Second from Ana");
+        await expect(page.getByTestId("sidebar-participant-head-Ana Reed")).toBeVisible();
+        await expect(face).toHaveCount(0);
       });
     } finally {
       await host.close();

@@ -962,7 +962,14 @@ export const UserMessageAuthorSchema = z.object({
   accountId: z.string(),
   label: z.string(),
   avatarRevision: z.string().nullable().optional(),
+  // COMPAT(proxyPromptAuthors): added in v0.23.2, remove after 2027-06-30.
+  // Older clients of this fork know an author only by this name.
+  username: z.string().optional(),
 });
+
+// COMPAT(proxyPromptAuthors): added in v0.23.2, require the account fields after 2027-06-30.
+// Older daemons of this fork send only a username, which must not fail the whole workspace.
+export const WorkspaceParticipantSchema = UserMessageAuthorSchema.partial();
 
 // zod-aot 0.20.4 miscompiles this as a nested discriminated union by omitting
 // the inner tool_call branch from the generated outer dispatch.
@@ -5481,6 +5488,8 @@ export const WorkspaceDescriptorPayloadSchema = z
     // COMPAT(workspaceLabels): added in v0.5.0, remove optional after 2027-08-14.
     labels: z.array(z.string()).optional(),
     metadata: EntityMetadataSchema.optional(),
+    /** People who prompted the workspace's agents, latest first. Absent when there is nobody to tell apart. */
+    participants: z.array(WorkspaceParticipantSchema).optional(),
     // Retained for wire parsing of older daemon descriptors.
     internal: z.boolean().optional(),
     background: z.boolean().optional(),

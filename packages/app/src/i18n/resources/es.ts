@@ -1525,6 +1525,7 @@ export const es: TranslationResources = {
         labels: "Etiquetas",
         waitingCount: "Recuento de espera",
         heartbeats: "Latidos",
+        participants: "Participantes",
         diff: "Estadísticas de cambios",
         timestamp: "Última actividad",
       },

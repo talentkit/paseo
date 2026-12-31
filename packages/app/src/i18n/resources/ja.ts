@@ -1520,6 +1520,7 @@ export const ja: TranslationResources = {
         labels: "ラベル",
         waitingCount: "待機数",
         heartbeats: "ハートビート",
+        participants: "参加者",
         diff: "差分統計",
         timestamp: "最終アクティビティ",
       },

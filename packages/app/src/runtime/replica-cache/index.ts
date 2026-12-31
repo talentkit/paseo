@@ -406,6 +406,9 @@ const StoredWorkspaceSchema = z.strictObject({
   labels: z.array(z.string()).optional(),
   // Require metadata so older rows written before metadata was cached invalidate the workspace cursor.
   metadata: z.record(z.string(), z.unknown() as z.ZodType<JsonValue>),
+  // Required: a row cached before participants existed would paint no faces and never recover,
+  // because its cursor is current on reconnect.
+  participants: z.array(UserMessageAuthorSchema),
   status: z.enum(["needs_input", "failed", "running", "waiting", "attention", "done"]),
   statusEnteredAt: IsoDateSchema.nullable(),
   // Required, with null for a daemon that does not send it: a row cached without the key would
@@ -945,6 +948,7 @@ function serializeWorkspace(workspace: WorkspaceDescriptor): StoredWorkspace {
     pinnedAt: workspace.pinnedAt ?? null,
     labels: workspace.labels,
     metadata: workspace.metadata ?? {},
+    participants: workspace.participants ?? [],
     status: workspace.status,
     statusEnteredAt: workspace.statusEnteredAt?.toISOString() ?? null,
     waitingOn: workspace.waitingOn ?? null,

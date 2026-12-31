@@ -1790,6 +1790,8 @@ export class Session {
         this.listAgentPayloads({ workspaceIds, includeBackground: true, includeAncestors: true }),
       workspaceLastUserMessageTimes: (workspaceIds) =>
         this.agentDirectory.workspaceLastUserMessageTimes(workspaceIds),
+      workspaceParticipants: (workspaceIds) =>
+        this.accessService?.promptParticipants.byWorkspace(workspaceIds) ?? new Map(),
       listProviderSubagentActivity: async () => this.agentManager.listProviderSubagentActivity(),
       listTerminalActivityContributions: () => this.listTerminalActivityContributions(),
       isProviderVisibleToClient: (provider) => this.isProviderVisibleToClient(provider),

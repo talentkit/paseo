@@ -18,6 +18,7 @@ import {
   BranchSuggestionsRequestSchema,
   WorkspaceBaseBranchSetRequestSchema,
   WorkspaceBaseBranchSetResponseSchema,
+  WorkspaceParticipantSchema,
 } from "./messages.js";
 
 test("base selection RPCs are correlated while older checkout and branch messages remain valid", () => {
@@ -1225,5 +1226,21 @@ describe("agent snapshot lastSettledTurnId compatibility", () => {
     expect(
       legacySnapshot.parse({ ...baseAgentSnapshot, lastSettledTurnId: "turn-42" }),
     ).not.toHaveProperty("lastSettledTurnId");
+  });
+});
+
+describe("prompt authors across fork versions", () => {
+  const legacyAuthor = z.object({ username: z.string(), avatarUrl: z.string().optional() });
+
+  test("clients from before accounts read an author from a new daemon", () => {
+    const author = { accountId: "acc_1", label: "ivana", avatarRevision: null, username: "ivana" };
+    const item = { type: "user_message", text: "Hi", author };
+    expect(AgentTimelineItemPayloadSchema.parse(item)).toEqual(item);
+    expect(legacyAuthor.parse(author)).toEqual({ username: "ivana" });
+  });
+
+  test("a new client reads participants from a daemon without accounts", () => {
+    const participant = { username: "ivana", avatarUrl: "https://images.example.com/ivana.png" };
+    expect(WorkspaceParticipantSchema.parse(participant)).toEqual({ username: "ivana" });
   });
 });

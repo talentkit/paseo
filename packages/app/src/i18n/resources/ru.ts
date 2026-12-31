@@ -1540,6 +1540,7 @@ export const ru: TranslationResources = {
         labels: "Метки",
         waitingCount: "Число ожидаемых",
         heartbeats: "Периодические сигналы",
+        participants: "Участники",
         diff: "Статистика изменений",
         timestamp: "Последняя активность",
       },

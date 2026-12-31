@@ -76,6 +76,7 @@ export function WorkspaceMetaRow({
   serviceSummary,
   labels = EMPTY_LABELS,
   workspace = null,
+  trailing = null,
 }: {
   currentBranch: string | null;
   projectName: string | null;
@@ -85,6 +86,11 @@ export function WorkspaceMetaRow({
   labels?: readonly WorkspaceLabelDefinition[];
   /** The real workspace behind the row; previews leave it out and get no plugin items. */
   workspace?: { serverId: string; workspaceId: string } | null;
+  /**
+   * Content the row hangs at the end of this line instead of the title's. The caller decides
+   * that; this line only has to leave room for it and shrink its own items first.
+   */
+  trailing?: ReactNode;
 }) {
   const { rowItems, checksDisplay } = useSidebarMetaPreferences();
   const items = selectMetaRowItems({
@@ -97,7 +103,14 @@ export function WorkspaceMetaRow({
     visible: rowItems,
     checksDisplay,
   });
-  return <WorkspaceMetaLine items={items} hostBadge={hostBadge} workspace={workspace} />;
+  return (
+    <WorkspaceMetaLine
+      items={items}
+      hostBadge={hostBadge}
+      workspace={workspace}
+      trailing={trailing}
+    />
+  );
 }
 
 /**
@@ -122,11 +135,14 @@ export function WorkspaceMetaLine({
   items,
   hostBadge,
   workspace = null,
+  trailing = null,
 }: {
   items: readonly MetaRowItem[];
   hostBadge: HostBadgeModel | null;
   /** The real workspace behind the line; leave it out and the line gets no plugin items. */
   workspace?: { serverId: string; workspaceId: string } | null;
+  /** Content hung at the end of the line, past its items. */
+  trailing?: ReactNode;
 }) {
   const pluginItems = usePluginWorkspaceRowBadgeItems(workspace?.serverId ?? null);
 
@@ -134,12 +150,15 @@ export function WorkspaceMetaLine({
 
   return (
     <View style={styles.row}>
-      {items.map((item, index) => (
-        <MetaItemNode key={item.kind} item={item} hostBadge={hostBadge} leading={index === 0} />
-      ))}
-      {workspace ? (
-        <PluginWorkspaceRowBadgeItems targets={pluginItems} workspaceId={workspace.workspaceId} />
-      ) : null}
+      <View style={styles.items}>
+        {items.map((item, index) => (
+          <MetaItemNode key={item.kind} item={item} hostBadge={hostBadge} leading={index === 0} />
+        ))}
+        {workspace ? (
+          <PluginWorkspaceRowBadgeItems targets={pluginItems} workspaceId={workspace.workspaceId} />
+        ) : null}
+      </View>
+      {trailing}
     </View>
   );
 }
@@ -373,6 +392,15 @@ const styles = StyleSheet.create((theme) => {
       alignItems: "center",
       gap: theme.spacing[2],
       minWidth: 0,
+    },
+    // Takes the line's free width so trailing content lands on the row's right rail, and gives it
+    // back first when the line runs out.
+    items: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing[2],
+      minWidth: 0,
+      flex: 1,
     },
     item: {
       flexDirection: "row",

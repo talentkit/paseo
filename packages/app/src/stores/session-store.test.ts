@@ -513,6 +513,32 @@ describe("message submission ordering", () => {
 });
 
 describe("normalizeWorkspaceDescriptor", () => {
+  it("keeps participants with an account and drops those of daemons without accounts", () => {
+    const workspace = normalizeWorkspaceDescriptor({
+      id: "1",
+      projectId: "1",
+      projectDisplayName: "Project 1",
+      projectRootPath: "/repo",
+      workspaceDirectory: "/repo",
+      projectKind: "git",
+      workspaceKind: "checkout",
+      name: "main",
+      archivingAt: null,
+      status: "done",
+      statusEnteredAt: null,
+      activityAt: null,
+      scripts: [],
+      participants: [
+        { accountId: "acc_1", label: "Ivana", username: "Ivana" },
+        { username: "panta" },
+      ],
+    });
+
+    expect(workspace.participants).toEqual([
+      { accountId: "acc_1", label: "Ivana", avatarRevision: null },
+    ]);
+  });
+
   it("normalizes workspace scripts and invalid activity timestamps", () => {
     const scripts = [
       {

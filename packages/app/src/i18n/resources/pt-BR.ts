@@ -1520,6 +1520,7 @@ export const ptBR: TranslationResources = {
         labels: "Etiquetas",
         waitingCount: "Contagem de espera",
         heartbeats: "Batimentos",
+        participants: "Participantes",
         diff: "Estatísticas de diff",
         timestamp: "Última atividade",
       },

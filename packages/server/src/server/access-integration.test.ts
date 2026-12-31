@@ -1672,9 +1672,15 @@ describe("daemon accounts & admission integration", () => {
         accountId: alex.serverInfo.currentAccount!.id,
         label: "Alex",
         avatarRevision: alexAvatar.payload.avatarRevision,
+        username: "Alex",
       };
       expect(alexAuthor.avatarRevision).toMatch(/^custom:/);
-      const ownerAuthor = { accountId: "owner", label: "Owner", avatarRevision: null };
+      const ownerAuthor = {
+        accountId: "owner",
+        label: "Owner",
+        avatarRevision: null,
+        username: "Owner",
+      };
 
       const created = await owner.rpc({
         type: "create_agent_request",

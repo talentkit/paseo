@@ -402,6 +402,7 @@ export default function contribute(server: PluginServerContext) {
               accountId: aliceStatus.currentAccount.id,
               label: "Alice",
               avatarRevision: null,
+              username: "Alice",
             },
           },
           {

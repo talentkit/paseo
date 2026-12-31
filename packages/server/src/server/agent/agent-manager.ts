@@ -24,6 +24,7 @@ import {
   SYSTEM_PLUGIN_CALLER,
   type DaemonCaller,
 } from "../authorization/index.js";
+import { withLegacyUsername } from "../access/index.js";
 import { applyRecordPatch } from "../record-patch.js";
 import { AGENT_IDENTITY_ENV } from "../paseo-env.js";
 import type {
@@ -840,6 +841,7 @@ export interface AgentManagerOptions {
     expectedTurnId: string;
   }) => Promise<void>;
   workspaceSetupReadiness?: Pick<WorkspaceSetupReadiness, "isPending" | "waitUntilReady">;
+  onPromptAuthored?: (agentId: string, author: UserMessageAuthor) => void;
   logger: Logger;
 }
 
@@ -895,7 +897,7 @@ function formatSubmittedTimelineItem(input: {
     ...item,
     ...(messageId ? { messageId: item.clientMessageId ?? messageId } : {}),
     ...(rowImages && rowImages.length > 0 ? { images: rowImages } : {}),
-    ...(author ? { author } : {}),
+    ...(author ? { author: withLegacyUsername(author) } : {}),
   };
 }
 
@@ -1711,6 +1713,7 @@ export class AgentManager {
   private onAgentDetached?: AgentDetachedCallback;
   private archivedQueueBoundary?: ArchivedQueueBoundary;
   private onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
+  private readonly onPromptAuthored: AgentManagerOptions["onPromptAuthored"];
   private logger: Logger;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
   private readonly beforeSteerUnavailableFallback?: AgentManagerOptions["beforeSteerUnavailableFallback"];
@@ -1729,6 +1732,7 @@ export class AgentManager {
     this.registry = options?.registry;
     this.onAgentAttention = options?.onAgentAttention;
     this.onWorkspaceStateMayHaveChanged = options?.onWorkspaceStateMayHaveChanged;
+    this.onPromptAuthored = options.onPromptAuthored;
     this.mcpBaseUrl = options?.mcpBaseUrl ?? null;
     this.mcpTokenRegistry = options?.mcpTokenRegistry ?? new AgentMcpTokenRegistry();
     this.configurePaseoTools(options);
@@ -9645,6 +9649,7 @@ export class AgentManager {
           if (item.type === "user_message") {
             const agent = this.agents.get(agentId);
             if (agent) {
+              if (item.author) this.onPromptAuthored?.(agentId, item.author);
               agent.lastUserMessageAt = new Date();
               this.emitState(agent);
             }
@@ -9848,7 +9853,7 @@ export class AgentManager {
           ...item,
           text: pending ? pending.displayText : item.text,
           messageId: clientMessageId,
-          ...(author ? { author } : {}),
+          ...(author ? { author: withLegacyUsername(author) } : {}),
         },
         {
           ...(providerMessageId ? { providerMessageId } : {}),

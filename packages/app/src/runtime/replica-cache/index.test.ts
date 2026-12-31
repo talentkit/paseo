@@ -399,6 +399,72 @@ describe("ReplicaCache", () => {
     expect(restored?.hasOlder).toBe(false);
   });
 
+  it("preserves workspace participants after reopening a cache with a current directory cursor", async () => {
+    const storage = new MemoryStorage();
+    const writer = createCache(storage);
+    const baseline = directory({
+      agents: { generation: "g", afterSeq: 12 },
+      projects: { generation: "g", afterSeq: 4 },
+      workspaces: { generation: "g", afterSeq: 7 },
+    });
+    const participants = [
+      { accountId: "acc_1", label: "panta", avatarRevision: null },
+      { accountId: "acc_2", label: "ivana", avatarRevision: "custom:abc" },
+    ];
+    const workspace = normalizeWorkspaceDescriptor({ ...workspacePayload(), participants });
+    baseline.workspaces.set(workspace.id, workspace);
+    writer.replaceDirectoryBaseline(SERVER_ID, baseline);
+    await writer.flush();
+
+    const reader = createCache(storage);
+    expect((await reader.readWorkspace(SERVER_ID, workspace.id))?.workspace.participants).toEqual(
+      participants,
+    );
+    const restored = await reader.readDirectory(SERVER_ID);
+    expect(restored.workspaces.get(workspace.id)?.participants).toEqual(participants);
+    expect(restored.checkpoint).toEqual(baseline.checkpoint);
+  });
+
+  it.each([
+    { readMode: "directory", read: (cache: ReplicaCache) => cache.readDirectory(SERVER_ID) },
+    {
+      readMode: "targeted workspace",
+      read: (cache: ReplicaCache) => cache.readWorkspace(SERVER_ID, "workspace-1"),
+    },
+  ])(
+    "refetches cached workspaces that dropped participants on a $readMode read",
+    async ({ read }) => {
+      const storage = new MemoryStorage();
+      const writer = createCache(storage);
+      const baseline = directory({
+        agents: { generation: "g", afterSeq: 12 },
+        projects: { generation: "g", afterSeq: 4 },
+        workspaces: { generation: "g", afterSeq: 7 },
+      });
+      writer.replaceDirectoryBaseline(SERVER_ID, baseline);
+      await writer.flush();
+      const key = `${SERVER_ID}:workspace:workspace-1`;
+      const row = storage.rows.get(key);
+      if (!row) throw new Error("Expected the stored workspace row");
+      const payload: Record<string, unknown> = JSON.parse(row.payload);
+      delete payload.participants;
+      storage.rows.set(key, { ...row, payload: JSON.stringify(payload) });
+
+      const reader = createCache(storage);
+      await read(reader);
+      const restored = await reader.readDirectory(SERVER_ID);
+      expect(restored.workspaces.size).toBe(0);
+      expect(restored.checkpoint).toEqual({
+        agents: { generation: "g", afterSeq: 12 },
+        projects: { generation: "g", afterSeq: 4 },
+      });
+      expect(storage.changes.at(-1)).toMatchObject({
+        deletes: [{ serverId: SERVER_ID, kind: "workspace", id: "workspace-1" }],
+        upserts: [{ serverId: SERVER_ID, kind: "checkpoint", id: "singleton" }],
+      });
+    },
+  );
+
   it("stores the newest 200 rows, without coverage and with older history available", async () => {
     const storage = new MemoryStorage();
     const writer = createCache(storage);

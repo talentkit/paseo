@@ -19,7 +19,7 @@ Semantic permissions are the only authority. RPC names and protocol namespaces g
 A device on the local socket is the Owner. Every other connection, `127.0.0.1` included, is judged once, on everything it brought. The first of these that applies decides:
 
 1. An invite, unless the device also brings a sign-in plugin credential. A password sent with it is not looked at.
-2. A sign-in plugin, when it is asked.
+2. A sign-in plugin, when it is asked. [Reverse proxy sign-in](#reverse-proxy-sign-in) is one.
 3. A saved sign-in that has not been removed: its own account and permissions, whatever password came with it.
 4. The host password: the Owner.
 5. Neither: refused if the host has a password or requires sign-in on this route, otherwise the Owner.
@@ -27,6 +27,17 @@ A device on the local socket is the Owner. Every other connection, `127.0.0.1` i
 A wrong host password counts as none. Judge the password before you store anything, so a refusal spends no invite and saves no sign-in.
 
 A redeemed invite and a cancelled one both report `invite_used`.
+
+## Reverse proxy sign-in
+
+When a reverse proxy already asks for a login, the built-in `proxy-sign-in` plugin gives each person an account, so prompts carry their name. Leave the host password unset and sign-in off, or people log in twice.
+
+- Set `PASEO_USER_IDENTITY_PROXY_SECRET` on the daemon. The plugin does nothing without it.
+- On `/ws`, the proxy overwrites `X-Paseo-User` with the verified username and `X-Paseo-Proxy-Secret` with the secret. Clear both headers on every route that skips the login, or a visitor can pick a name.
+- Everyone who can reach the daemon without these headers is still the Owner. The proxy is what keeps strangers out.
+- The first visit creates an account with the Owner's permissions. Later visits keep the name and permissions set in the host's access settings. Removing the account keeps that username out.
+- `PASEO_USER_IDENTITY_OWNER` names the username that signs in as the built-in Owner. Set it on a host you use alone, before the first start: a host with one person's account draws no names or faces.
+- On first start the daemon turns the usernames on old prompts into accounts.
 
 ## Saved sign-ins
 

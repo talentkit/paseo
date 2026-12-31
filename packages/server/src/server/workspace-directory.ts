@@ -1,6 +1,6 @@
 import { basename, resolve } from "node:path";
 import type pino from "pino";
-import type { JsonValue } from "@getpaseo/protocol/agent-types";
+import type { JsonValue, UserMessageAuthor } from "@getpaseo/protocol/agent-types";
 import {
   compareMatchClasses,
   textFieldsMatchClass,
@@ -133,6 +133,7 @@ export interface WorkspaceDirectoryDeps {
   workspaceLastUserMessageTimes(
     workspaceIds?: Iterable<string>,
   ): Promise<ReadonlyMap<string, string>>;
+  workspaceParticipants?(workspaceIds: Iterable<string>): ReadonlyMap<string, UserMessageAuthor[]>;
   listProviderSubagentActivity(): Promise<ProviderSubagentWorkspaceActivity[]>;
   listTerminalActivityContributions(): Promise<
     Array<{ cwd: string; workspaceId?: string; activity: TerminalActivity | null }>
@@ -581,6 +582,9 @@ export class WorkspaceDirectory {
         .filter((project) => !project.archivedAt)
         .map((project) => [project.projectId, project] as const),
     );
+    const participants = this.deps.workspaceParticipants?.(
+      includedWorkspaces.map((workspace) => workspace.workspaceId),
+    );
     const descriptorsByWorkspaceId = new Map<string, WorkspaceDescriptorPayload>();
     const workspaceDescriptors = await Promise.all(
       includedWorkspaces.map((workspace) =>
@@ -599,6 +603,7 @@ export class WorkspaceDirectory {
         ...workspaceDescriptors[i],
         createdAt: includedWorkspaces[i].createdAt,
         lastUserMessageAt: lastUserMessageTimes.get(workspaceId) ?? null,
+        ...(participants?.has(workspaceId) ? { participants: participants.get(workspaceId) } : {}),
         archivingAt: this.deps.getArchivingAt(workspaceId),
       });
     }
